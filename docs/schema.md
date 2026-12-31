@@ -157,7 +157,7 @@ The fields fall into three groups.
 | `expectations[].input`  | Yes      | The expected input or situation                                                                                                                                                                                                                                                                                                   |
 | `expectations[].output` | Yes      | The result observed then                                                                                                                                                                                                                                                                                                          |
 | `expectations[].case`   | Yes      | The name of the required case that verifies this expectation                                                                                                                                                                                                                                                                      |
-| `expectations[].runner` | Yes      | The name of the runner that runs this case. It must be in `runners` in the configuration                                                                                                                                                                                                                                          |
+| `expectations[].runner` | Yes      | The name of the runner that runs this case. For a case in an F file it must be in `runners` in the configuration. For a case in a target it may be missing from the configuration until promotion                                                                                                                                 |
 | `examples`              | No       | Usage examples                                                                                                                                                                                                                                                                                                                    |
 | `notes`                 | No       | Implementation notes or remarks                                                                                                                                                                                                                                                                                                   |
 | `links`                 | No       | Reference links                                                                                                                                                                                                                                                                                                                   |
@@ -201,7 +201,7 @@ The fields fall into three groups.
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "type": ["integer", "string"], "pattern": "\\S" }
+          "items": { "type": "integer" }
         },
         "scope": {
           "type": "array",

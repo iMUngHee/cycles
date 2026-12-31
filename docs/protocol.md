@@ -145,7 +145,7 @@ notes: ""
 
 Every expectation states a case name and a runner name. The runner is the name of the command that runs the case, and the command itself is in the repository's configuration ([8.3](#83-running-cases)). The runner name is not part of the contract. Switching test tools does not change the behavior to keep.
 
-A required case belongs to exactly one F. Several Fs do not share a case. Behavior in which several features are entangled is written as an F of its own, and the IDs of the entangled Fs are listed as its related Fs. Related Fs are not part of the contract. They only tell which Fs to look at when this F changes. The bodies of tests may share common code. When ownership of a case moves to another F, the new F uses a new case name.
+A required case belongs to exactly one F. Several Fs do not share a case. Behavior in which several features are entangled is written as an F of its own, and the IDs of the entangled Fs are listed as its related Fs. Related Fs are not part of the contract. They only tell which Fs to look at when this F changes. The bodies of tests may share common code. To move ownership of a case to another F, add a target for the F that receives it and a target or a retirement request for the F that gives it up, and carry out both in one implementation change ([7.4](#74-partial-merges)). The case keeps its name.
 
 ### 5.3 The F hash
 
@@ -445,6 +445,9 @@ The pending list is the file that collects what is approved but not yet implemen
 ```yaml
 features:
   - id: F-ORDER-001
+    title: Orders with the same retry key are created only once
+    rfc: [14, 21, 30]
+    scope: [order, payment]
     description: Orders with the same retry key are created only once. A key past its retention period makes a new order
     expectations:
       - input: Send an order request 2 times with the same retry key
@@ -575,7 +578,7 @@ A machine cannot find on its own a new guarantee that appears while routes, comm
 These are the things that the protocol does not define and the repository does. They are kept in a configuration file (such as `cycles.yaml`) or as team conventions.
 
 - The integration branch, and whether there are other branches that the content of the integration branch is brought to
-- Where RFCs and tickets are kept, the number format, the branch name format
+- Where RFCs and tickets are kept, the number format of tickets, the branch name format
 - How the review status of an RFC is shown, and whether approved RFCs are locked
 - How many people approve a spec change, and who
 - The concrete criteria for changes that need an RFC

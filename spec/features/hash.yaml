@@ -1,0 +1,79 @@
+- id: F-HASH-001
+  title: 계약이 같으면 F 해시가 같다
+  rfc: [2, 3, 7, 11, 15, 18, 20]
+  scope: [src/domain]
+  description: >-
+    F 해시는 F의 계약 필드(설명, 기대의 입력과 출력과 케이스 이름, 범위)로 계산하고 `c1:sha256:`으로
+    시작한다. 표기만 다른 F는 같은 해시가 나오고, 계약 필드가 아닌 필드는 해시에 들지 않는다.
+    계약이 다르면 다른 해시가 나온다. 기대의 입력과 출력은 공백과 끝의 줄바꿈까지 글자 그대로
+    해시에 든다.
+  expectations:
+    - input: 스키마 문서 3장의 검증용 F를 넣는다
+      output: 문서에 적힌 해시와 같은 값을 찍는다
+      case: hash_matches_documented_value
+      runner: node
+    - input: >-
+        키의 순서, 설명의 줄바꿈과 이어진 공백, 기대의 순서, 범위의 순서와 중복만 다른 F 2개
+      output: 같은 해시
+      case: hash_ignores_notation
+      runner: node
+    - input: 제목, 근거 RFC, 예시, 참고, 링크, 실행기 이름만 다른 F 2개
+      output: 같은 해시
+      case: hash_ignores_non_contract_fields
+      runner: node
+    - input: 설명, 기대의 입력, 출력, 케이스 이름, 범위 가운데 하나만 다른 F 2개
+      output: 어느 것이 달라도 다른 해시
+      case: hash_changes_with_contract
+      runner: node
+    - input: 기대의 출력 끝에 줄바꿈이 있는 F와 없는 F
+      output: 다른 해시
+      case: hash_keeps_literal_whitespace
+      runner: node
+
+- id: F-HASH-002
+  title: "`cycles hash`는 적용된 계약의 F 해시를 찍는다"
+  rfc: [2, 11, 18, 20, 24]
+  scope: [src/cli]
+  description: >-
+    `cycles hash`는 F 파일에서 계약을 가진 F의 식별자와 F 해시를 찍는다. 인자가 없으면 그런 F를
+    모두, 식별자를 주면 그 F만 찍는다. 전환 표시만 있는 F는 찍지 않는다. 저장소에 없는 식별자나 적용된
+    계약이 없는 식별자를 주면 종료 코드 2로 끝난다. `--format json`이면 `features`에 F마다 `id`와
+    `hash`를 담은 문서 하나를 낸다.
+  expectations:
+    - input: 저장소에 없는 식별자를 준다
+      output: 종료 코드 2. 그 식별자의 F가 없다고 알린다
+      case: hash_rejects_unknown_feature
+      runner: node
+    - input: 계약을 가진 F 하나와 전환 표시만 있는 F 하나가 있는 저장소에서 `cycles hash --format json`
+      output: 표준 출력이 JSON 문서 하나다. features에 계약을 가진 F의 id와 hash만 있다. 전환 표시만 있는 F는 없다
+      case: hash_json_output
+      runner: node
+    - input: 전환 표시만 있는 F의 식별자를 `cycles hash`에 준다
+      output: 종료 코드 2. 그 식별자에 적용된 계약이 없다고 알린다
+      case: hash_rejects_feature_without_applied_contract
+      runner: node
+  related: [F-HASH-001]
+
+- id: F-HASH-003
+  title: "`cycles hash --pending`은 전환 목록의 목표와 종료할 식별자를 찍는다"
+  rfc: [2, 18, 20]
+  scope: [src/cli]
+  description: >-
+    `cycles hash --pending`은 전환 목록의 목표마다 식별자와 목표의 F 해시를 찍고, 종료할 식별자를
+    `retire`라는 단어와 함께 찍는다. 적용된 F의 해시는 찍지 않는다. 식별자를 주면 그 항목만
+    찍고, 전환 목록에 없는 식별자를 주면 종료 코드 2로 끝난다. `--format json`이면 `features`(목표마다
+    `id`, `hash`)와 `retire`(식별자의 목록)를 가진 문서 하나를 낸다.
+  expectations:
+    - input: 전환 목록에 A의 목표와 종료할 B가 있는 저장소에서 `cycles hash --pending`
+      output: A와 그 목표의 F 해시를 한 줄에, B와 retire라는 단어를 한 줄에 찍는다. 적용된 F는 찍지 않는다. `--format json`이면 features에 A의 id와 hash가, retire에 B가 있는 문서다
+      case: hash_prints_pending_targets
+      runner: node
+    - input: 전환 목록에 A의 목표와 종료할 B가 있는 저장소에서 `cycles hash --pending A`, 그리고 `cycles hash --pending B`
+      output: 앞은 A와 그 목표의 F 해시만 찍는다. 뒤는 B와 retire만 찍는다
+      case: hash_pending_selects_one_entry
+      runner: node
+    - input: 전환 목록에 없는 식별자를 `cycles hash --pending`에 준다
+      output: 종료 코드 2. 그 식별자가 전환 목록에 없다고 알린다
+      case: hash_pending_rejects_feature_without_entry
+      runner: node
+  related: [F-HASH-001, F-HASH-002, F-PENDING-002]

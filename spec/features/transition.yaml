@@ -1,0 +1,156 @@
+- id: F-PENDING-001
+  title: 전환 목록의 목표는 아직 돌리지 않는다
+  rfc: [4, 7, 11, 15, 18, 25]
+  scope: [src/parse, src/domain, src/cli]
+  description: >-
+    F 파일의 F는 적용된 계약이고, 거기 적힌 케이스는 모두 통과해야 한다. 전환 목록은 승인됐지만
+    아직 구현되지 않은 목표(`features`)와 종료할 F의 식별자(`retire`)를 담는다. 도구는 목표에 적힌
+    케이스를 돌리지 않는다. 전환 목록에 무엇이 있든 F 파일의 케이스는 그대로 돌린다.
+    `cycles test`는 식별자마다 상태를 알린다. 전환 목록 파일이 없거나 비어 있으면 목표가 없는 것이다.
+  expectations:
+    - input: 전환 목록에 없고 `pending`이 없는 F
+      output: F에 적힌 케이스를 모두 돌린다. 상태는 "적용됨"이다
+      case: pending_absent_requires_feature_cases
+      runner: node
+    - input: "F 파일에 `id`와 `pending: true`만 있고 전환 목록에 그 식별자의 목표가 있다. 목표에 적힌 케이스의 테스트는 없다"
+      output: '`cycles check`와 `cycles test`가 종료 코드 0으로 끝난다. 목표의 케이스를 돌리지 않는다. 상태는 "승인됨, 적용 없음"이다'
+      case: pending_new_target_requires_nothing
+      runner: node
+    - input: "계약을 가진 F에 `pending: true`가 있고 전환 목록에 다른 케이스를 적은 목표가 있다. F 파일의 케이스 하나가 실패한다"
+      output: F 파일의 케이스만 돌리고 종료 코드 1로 끝난다. 목표의 케이스는 돌리지 않는다. 상태는 "갭 있음"이다
+      case: pending_gap_requires_applied_cases
+      runner: node
+    - input: "계약을 가진 F에 `pending: true`가 있고 그 식별자가 `retire`에 있다"
+      output: F에 적힌 케이스를 그대로 돌린다. 상태는 "종료 대기"다
+      case: pending_retiring_still_requires_cases
+      runner: node
+    - input: "전환 목록 파일이 없다. 또는 0바이트다. 또는 `{}`다. 또는 `features: []`만 있다. 또는 `retire: []`만 있다"
+      output: 어느 경우든 `cycles check`가 종료 코드 0으로 끝난다. 0바이트일 때 `cycles test --format json`에서 적용된 F의 `target`은 null이다
+      case: pending_file_forms_without_targets
+      runner: node
+
+- id: F-PENDING-002
+  title: 전환 목록은 정해진 형식을 따른다
+  rfc: [18, 24]
+  scope: [src/parse, src/domain, src/cli]
+  description: >-
+    전환 목록의 최상위는 `features`와 `retire`만 가진 맵이다. 목표는 F 파일의 F와 같은 형식이다.
+    F 파일에서 전환 표시만 있는 F는 `id`와 `pending: true`만 가진다. 한 식별자는 전환 목록에 한 번만
+    나온다. 맞지 않는 곳은 `cycles check`가 전환 목록 파일의 경로나 식별자와 함께 알린다.
+  expectations:
+    - input: 전환 목록의 최상위가 목록이다. 또는 `features`와 `retire`가 아닌 키가 있다. 또는 `features`의 값이 맵이다. 또는 `retire`의 값이 문자열이다
+      output: 어느 경우든 `cycles check`가 종료 코드 1로 끝나고 전환 목록 파일의 경로를 알린다
+      case: check_rejects_malformed_pending_file
+      runner: node
+    - input: 목표의 기대 하나에 `runner`가 없다
+      output: "`cycles check`가 종료 코드 1로 끝나고 전환 목록 파일의 경로와 그 필드를 알린다"
+      case: check_reports_target_format_problem
+      runner: node
+    - input: 전환 표시만 있는 F에 `id`와 `pending` 말고 다른 필드가 있고, 계약을 이루기에는 필드가 모자란다
+      output: "`cycles check`가 종료 코드 1로 끝나고 그 식별자를 알린다"
+      case: check_rejects_malformed_placeholder
+      runner: node
+    - input: 'F 파일의 F에 `pending: false`가 있다. 또는 `pending`의 값이 문자열 "true"다. 또는 전환 목록의 목표에 `pending`이 있다'
+      output: 어느 경우든 `cycles check`가 종료 코드 1로 끝나고 그 식별자와 필드를 알린다
+      case: check_rejects_misplaced_pending_field
+      runner: node
+    - input: "`features` 안에서 식별자가 겹친다. `retire` 안에서 식별자가 겹친다. 한 식별자가 `features`와 `retire`에 함께 있다"
+      output: 어느 경우든 `cycles check`가 종료 코드 1로 끝나고 그 식별자를 알린다
+      case: check_rejects_conflicting_pending_ids
+      runner: node
+
+- id: F-PENDING-003
+  title: F 파일의 전환 표시와 전환 목록이 서로 맞는다
+  rfc: [18, 24]
+  scope: [src/parse, src/domain, src/cli]
+  description: >-
+    전환 목록에 오른 식별자는 F 파일에 `pending: true`로 전환 표시가 있다. 새 F는 `id`와 `pending: true`만
+    적고, 바꿀 F와 종료할 F는 계약을 그대로 둔 채 `pending: true`를 더한다. 전환 표시가 있는데 전환 목록에
+    없거나, 전환 목록에 있는데 전환 표시가 없으면 `cycles check`가 실패한다. 목표는 F 파일의 계약과 달라야
+    한다. 승인된 목표가 실수로 빠지거나 승격한 뒤 전환 표시가 남는 것을 여기서 잡는다.
+  expectations:
+    - input: "F 파일에 `pending: true`가 있는데 그 식별자가 전환 목록에 없다"
+      output: "`cycles check`가 종료 코드 1로 끝나고 그 식별자를 알린다"
+      case: check_rejects_placeholder_without_pending_entry
+      runner: node
+    - input: "전환 목록의 `features`나 `retire`에 있는 식별자가 F 파일에 없거나 `pending: true`가 없다"
+      output: "`cycles check`가 종료 코드 1로 끝나고 그 식별자를 알린다"
+      case: check_rejects_pending_entry_without_placeholder
+      runner: node
+    - input: 전환 표시만 있는 F의 식별자가 `retire`에 있다
+      output: "`cycles check`가 종료 코드 1로 끝나고 그 식별자를 알린다"
+      case: check_rejects_retiring_feature_without_contract
+      runner: node
+    - input: 목표의 F 해시가 F 파일의 같은 식별자의 F 해시와 같다. 제목과 실행기 이름만 다르다
+      output: "`cycles check`가 종료 코드 1로 끝나고 바뀌는 것이 없는 목표라고 알린다"
+      case: check_rejects_unchanged_target
+      runner: node
+
+- id: F-PENDING-004
+  title: 목표를 적용한 뒤에도 케이스는 F 하나에만 속한다
+  rfc: [18]
+  scope: [src/parse, src/domain, src/cli]
+  description: >-
+    케이스 이름 하나는 식별자 하나에만 속한다. 지금의 F 파일에서 한 번 보고, 전환 목록을 모두 적용한
+    뒤의 모습에서 한 번 본다. 뒤의 모습은 F 파일에서 종료할 F를 빼고, 목표가 있는 식별자의 F를
+    목표로 바꾼 것이다. 케이스를 F 사이에서 옮기는 목표는 함께 올리면 적을 수 있다.
+  expectations:
+    - input: 목표 하나의 기대 2개가 같은 케이스 이름을 적었다
+      output: "`cycles check`가 종료 코드 1로 끝나고 식별자와 케이스 이름을 알린다"
+      case: check_rejects_duplicate_case_in_target
+      runner: node
+    - input: A가 케이스 x를 갖고 있고 전환 목록에 없다. 새 F인 B의 목표가 x를 적었다
+      output: "`cycles check`가 종료 코드 1로 끝나고 x와 두 식별자를 알린다"
+      case: check_rejects_case_shared_after_promotion
+      runner: node
+    - input: A가 x를, B가 y를 갖고 있다. A의 목표는 y를, B의 목표는 x를 적었다
+      output: "`cycles check`가 종료 코드 0으로 끝난다"
+      case: check_allows_cases_swapped_by_targets
+      runner: node
+    - input: A가 x를 갖고 `retire`에 있다. 새 F인 B의 목표가 x를 적었다
+      output: "`cycles check`가 종료 코드 0으로 끝난다"
+      case: check_allows_case_moved_from_retiring_feature
+      runner: node
+    - input: A가 x와 a를, B가 b를 갖고 있다. A의 목표는 a만, B의 목표는 x와 b를 적었다
+      output: "`cycles check`가 종료 코드 0으로 끝난다"
+      case: check_allows_case_moved_between_targets
+      runner: node
+    - input: F 파일에서 A와 B가 함께 x를 적었다. B의 목표는 x를 뺐다
+      output: "`cycles check`가 종료 코드 1로 끝난다. 지금의 F 파일에서 겹치기 때문이다"
+      case: check_rejects_case_shared_now_despite_targets
+      runner: node
+
+- id: F-EXCEPT-001
+  title: 예외에 오른 케이스는 기한 안에서 실패해도 된다
+  rfc: [5, 15]
+  scope: [src/parse, src/domain, src/cli]
+  description: >-
+    예외 목록의 항목은 F, 케이스, 추적 이슈, 기한, 사유를 적는다. `cycles test`는 예외에 오른
+    케이스도 돌린다. 그 케이스가 실패해도 전체를 실패로 보지 않고, 예외가 걸려 있다고 알린다.
+    예외가 더는 맞지 않으면 실패한다. 검사하는 날은 `--date`로 받고, 없으면 지금의 UTC 날짜다.
+    예외 목록 파일이 없으면 빈 목록으로 본다.
+  expectations:
+    - input: 예외에 오른 케이스가 실패하고 기한이 검사하는 날 이후다
+      output: 종료 코드 0. 그 케이스를 예외로 알린다
+      case: exception_allows_failing_case
+      runner: node
+    - input: 예외에 오른 케이스가 통과한다
+      output: 종료 코드 1. 그 항목을 지워야 한다고 알린다
+      case: exception_rejects_passing_case
+      runner: node
+    - input: 기한이 `--date`로 준 날보다 앞이다
+      output: 종료 코드 1. 기한이 지났다고 알린다
+      case: exception_rejects_expired
+      runner: node
+    - input: 예외의 케이스가 그 F의 통과해야 하는 케이스에 없다
+      output: 종료 코드 1. F의 식별자와 케이스 이름을 알린다
+      case: exception_rejects_unrequired_case
+      runner: node
+    - input: 설정에 예외 기한의 상한이 있고, 기한이 검사하는 날에 그 일수를 더한 날보다 뒤다
+      output: 종료 코드 1. 상한을 넘었다고 알린다
+      case: exception_rejects_too_long
+      runner: node
+    - input: 기한이 실제로 없는 날짜다 (2월 30일)
+      output: "`cycles check`가 종료 코드 1로 끝난다"
+      case: check_rejects_impossible_date
+      runner: node

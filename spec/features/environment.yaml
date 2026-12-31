@@ -1,0 +1,16 @@
+- id: F-ENV-001
+  title: 지원한다고 적은 환경에서 돈다
+  rfc: [17]
+  scope: [src, scripts]
+  description: >-
+    이 도구는 Linux에서, 그리고 `package.json`에 적은 가장 낮은 Node 버전에서 돈다. 그 환경에서
+    도구의 케이스가 지금 개발하는 환경에서와 같이 통과한다.
+  expectations:
+    - input: Linux 컨테이너에서 도구의 케이스를 모두 돌린다
+      output: 모두 통과한다. 호스트가 이미 Linux면 컨테이너를 띄우지 않고 건너뛴다
+      case: linux_runs_tool_cases
+      runner: docker
+    - input: "`package.json`에 적은 가장 낮은 Node 버전의 컨테이너에서 도구의 케이스를 모두 돌린다"
+      output: 모두 통과한다
+      case: minimum_node_runs_tool_cases
+      runner: docker

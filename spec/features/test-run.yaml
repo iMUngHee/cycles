@@ -1,0 +1,98 @@
+- id: F-RUN-001
+  title: 묶인 케이스를 실행기별로 모아 돌리고 케이스마다 결과를 알린다
+  rfc: [6, 7, 13, 15, 20, 25]
+  scope: [src/domain, src/cli, src/run]
+  description: >-
+    `cycles test`는 통과해야 하는 케이스를 실행기별로 모아, 실행기마다 설정의 명령을 한 번 부른다.
+    명령의 `{cases}` 자리에는 케이스 이름을 그 실행기의 구분자로 이어 넣는다. 명령이 0으로
+    끝나면 넘긴 케이스는 모두 통과다. 명령을 시작하지 못하면(종료 코드 126, 127, 또는 신호로 끝남)
+    판정하지 않고 종료 코드 2로 끝난다. 그 밖의 코드로 끝나면 넘긴 케이스 가운데 실패한 것이 있다.
+    케이스가 여럿인 묶음이면 실패한 케이스를 찾는다. 분류기가 없는 실행기는 그 묶음의 케이스를
+    하나씩 다시 돌린다. 결과는 F와 케이스 단위로 알린다. 도구는 명령의 출력 형식을 읽지 않는다.
+    구조에 문제가 있으면 테스트를 돌리지 않는다.
+  expectations:
+    - input: 케이스가 실행기 2개에 나뉘어 있고 모두 통과한다
+      output: 실행기마다 명령을 한 번씩 부른다. 모든 케이스를 통과로 알리고 종료 코드는 0이다
+      case: test_runs_each_runner_once
+      runner: node
+    - input: 케이스 3개를 가진 실행기의 구분자가 `|`다
+      output: 명령의 `{cases}` 자리에 이름 3개가 `|`로 이어져 들어간다
+      case: test_joins_case_names
+      runner: node
+    - input: 한 실행기의 케이스 가운데 하나가 실패한다
+      output: >-
+        그 실행기의 케이스를 하나씩 다시 돌린다. 실패한 케이스를 F의 식별자와 함께 알리고
+        나머지는 통과로 알린다. 종료 코드는 1이다
+      case: test_pinpoints_failed_case
+      runner: node
+    - input: 형식 검사에 걸리는 F가 있다
+      output: 테스트를 돌리지 않는다. `cycles check`와 같은 문제를 알리고 종료 코드는 1이다
+      case: test_stops_on_invalid_features
+      runner: node
+    - input: 실행기의 명령을 시작할 수 없다 (없는 프로그램)
+      output: 종료 코드 2. 실행기 이름과 이유를 알린다
+      case: test_reports_unstartable_runner
+      runner: node
+
+- id: F-RUN-002
+  title: 범위를 골라 돌리거나 하나씩 돌릴 수 있다
+  rfc: [7, 14, 15, 18, 20, 24]
+  scope: [src/domain, src/cli]
+  description: >-
+    `cycles test`에 F의 식별자를 주면 그 F의 케이스만 돌리고 그 F만 알린다. 저장소에 없는 식별자를
+    주면 종료 코드 2로 끝난다. 전환 표시만 있는 F의 식별자를 주면 `--runner`를 함께 줘도 그 상태만 알리고
+    케이스를 돌리지 않는다. `--runner`로 실행기를 주면 그 실행기에 묶인 케이스만 돌리고 그 케이스만
+    알린다. 설정에 없는 실행기 이름을 주면 종료 코드 2로 끝난다. `--each`를 주면 처음부터 케이스마다
+    명령을 따로 부른다.
+  expectations:
+    - input: F가 2개 있는 저장소에서 식별자 하나를 주고 돌린다
+      output: 그 F의 케이스만 돌리고 그 F의 결과만 알린다
+      case: test_runs_single_feature
+      runner: node
+    - input: 저장소에 없는 식별자를 준다
+      output: 종료 코드 2. 그 식별자의 F가 없다고 알린다
+      case: test_rejects_unknown_feature
+      runner: node
+    - input: 전환 표시만 있는 F의 식별자를 `cycles test`에 준다
+      output: 종료 코드 0. 그 식별자의 상태를 "승인됨, 적용 없음"으로 알리고 케이스를 돌리지 않는다
+      case: test_accepts_feature_without_applied_contract
+      runner: node
+    - input: 케이스 3개를 `--each`로 돌린다
+      output: 명령을 3번 부르고, 부를 때마다 `{cases}` 자리에 이름이 하나만 들어간다
+      case: test_each_runs_cases_separately
+      runner: node
+    - input: 케이스가 실행기 2개에 나뉜 저장소에서 `--runner`로 하나를 고른다
+      output: 그 실행기의 명령만 부르고 그 실행기의 케이스만 알린다
+      case: test_runs_selected_runner
+      runner: node
+    - input: 설정에 없는 실행기 이름을 `--runner`로 준다
+      output: 종료 코드 2. 그 이름의 실행기가 없다고 알린다
+      case: test_rejects_unknown_runner_selection
+      runner: node
+  related: [F-PENDING-001]
+
+- id: F-RUN-003
+  title: 실패한 묶음에서 실패한 케이스를 분류기가 알려 준다
+  rfc: [13, 15, 20]
+  scope: [src/domain, src/cli, src/run]
+  description: >-
+    실행기에 분류기가 있으면, 케이스가 여럿인 묶음의 명령이 실패로 끝났을 때(0이 아니고, 시작하지
+    못한 경우인 126, 127, 신호도 아니다) 분류기를 한 번 부르고 묶음의 케이스 이름을 `CYCLES_CASES`로
+    넘긴다. 분류기가 0으로 끝나고, 이름을 하나 이상 찍고, 찍은 이름이
+    모두 그 묶음의 케이스면 그 답을 쓴다. 찍힌 케이스는 실패, 나머지는 통과로 보고 케이스를 다시
+    돌리지 않는다. 답을 쓸 수 없으면 그 묶음의 케이스를 하나씩 다시 돌린다. `--each`로 케이스마다
+    따로 돌릴 때는 분류기를 부르지 않는다.
+  expectations:
+    - input: 분류기가 있는 실행기의 묶음이 실패하고, 분류기가 그 묶음의 케이스 이름 하나를 찍는다
+      output: 분류기를 한 번 부른다. 묶음의 케이스 이름을 `CYCLES_CASES`로 넘긴다. 찍힌 케이스만 실패로, 나머지는 통과로 알린다. 케이스를 다시 돌리지 않는다
+      case: test_uses_classifier_for_failed_batch
+      runner: node
+    - input: 분류기가 아무것도 찍지 않는다. 묶음에 없는 이름을 찍는다. 0이 아닌 코드로 끝난다
+      output: 어느 경우든 그 답을 쓰지 않고 케이스를 하나씩 다시 돌린다
+      case: test_falls_back_when_classifier_is_unusable
+      runner: node
+    - input: 분류기가 있는 실행기를 `--each`로 돌린다
+      output: 분류기를 부르지 않는다
+      case: test_each_skips_classifier
+      runner: node
+  related: [F-RUN-001, F-RUN-002]

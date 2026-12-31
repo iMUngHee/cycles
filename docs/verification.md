@@ -158,6 +158,7 @@ The model is a transfer of the documents, and people check whether the transfer 
 - Propagation between branches (B3).
 - Whether the spec on the target branch changed after spec review looked at it (P5). Spec changes happen one at a time in the model, and the model does not represent changes that are waiting to be merged.
 - Changes to the configuration (S7) and the file-level judgment of the boundaries of a change (B2).
+- Edits to the title, the RFC numbers and the free fields of an F file. They are not part of the contract, and any change may make them (B2).
 - Running the cases. The model's `world` is the result of running each case, and the model assumes that the runner really ran the case. Where the model says "there is a record of a run", it means that the tool ran the case.
 - Results that change when a spec change is merged. In the model a spec change does not change the results of running the cases. Results that differ from run to run are represented only by changes outside the repository (`Break`, `Recover`).
 - The checks for the protection of cases and for changes to the exception list (M1, M2). They were left out because they are not failures.

@@ -295,7 +295,7 @@ The rules in this section can only be checked by comparing the state before and 
 | Editing or deleting required cases of an applied contract                  | Not allowed                                 | Follows [8.2](#82-protecting-required-cases)     |
 | Exception list                                                             | Not allowed                                 | Allowed ([section 10](#10-recording-exceptions)) |
 
-The kind of a change is determined by what changed, not by a label that a person attaches. A change request that adds or edits a target or a retirement request on the pending list, or removes one without promotion or retirement cleanup, is a spec change. A spec change may change only the pending list and the pending markers in the F files. Every other change request is an implementation change. The only ways for an implementation change to change a contract in an F file are promotion and retirement cleanup, and the hash of a promoted F must equal the hash of the target before the move. The comparison uses the normalized content. Editing only the order of keys or the line breaks of a description does not change the contract. The exact rules for the pending list are in [9.2](#92-when-the-pending-list-changes).
+The kind of a change is determined by what changed, not by a label that a person attaches. A change request that adds or edits a target or a retirement request on the pending list, or removes one without promotion or retirement cleanup, is a spec change. A spec change may change only the pending list and, in the F files, the pending markers, the titles, the RFC numbers and the free fields. Every other change request is an implementation change. The only ways for an implementation change to change a contract in an F file are promotion and retirement cleanup, and the hash of a promoted F must equal the hash of the target before the move. The comparison uses the normalized content. Editing only the order of keys or the line breaks of a description does not change the contract. The exact rules for the pending list are in [9.2](#92-when-the-pending-list-changes).
 
 IDs never change.
 
@@ -474,7 +474,7 @@ Every branch has its own pending list. That an F is not on the pending list of a
 
 Spec changes put entries on the pending list, and implementation changes take them off by promotion or retirement cleanup.
 
-**A spec change changes only the pending list and the pending markers in the F files.** It does not change a contract written in an F file.
+**A spec change changes only the pending list and, in the F files, the pending markers, the titles, the RFC numbers and the free fields.** It does not change a contract written in an F file.
 
 | Current state         | What a spec change can do                                     | State afterwards      |
 | --------------------- | ------------------------------------------------------------- | --------------------- |
@@ -603,7 +603,7 @@ The following rules need a comparison of the state before and after a change req
 
 | Rule                          | Content                                                                                                                                                                                               | Review         |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Boundaries of a change        | A spec change changes only the pending list and the pending markers in the F files. It does not change a contract in an F file ([section 7](#7-boundaries-of-a-change))                               | Spec           |
+| Boundaries of a change        | A spec change changes only the pending list and, in the F files, the pending markers, the titles, the RFC numbers and the free fields. It does not change a contract in an F file ([section 7](#7-boundaries-of-a-change)) | Spec           |
 | Changes to the pending list   | What spec changes and implementation changes do to the pending list is in the tables of [9.2](#92-when-the-pending-list-changes)                                                                      | Both           |
 | Promotion                     | The moved contract equals the target. No exception is on the F being promoted. The implementation and the tests were made for that target. If a case moves between Fs, those Fs are promoted together | Implementation |
 | Protection of cases           | If the test code of a case that must pass changed and its F is neither promoted nor cleaned up, check that the case was not loosened                                                                  | Implementation |

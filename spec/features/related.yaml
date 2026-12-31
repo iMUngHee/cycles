@@ -1,114 +1,128 @@
 - id: F-RELATED-001
-  title: F에 연관된 F를 적을 수 있다
+  title: An F can list related Fs
   rfc: [19, 20]
   scope: [src/parse, src/domain]
   description: >-
-    F의 `related`에는 연관된 F의 식별자를 적는다. 생략하거나 빈 목록으로 둘 수 있다. 계약이 아니라서
-    F 해시에 들어가지 않는다. `cycles check`는 F 파일의 F와 전환 목록의 목표에서 `related`가 F의
-    식별자 꼴인 값의 목록인지, 자기 자신을 적지 않았는지, 같은 식별자를 두 번 적지 않았는지 본다.
+    The `related` field of an F lists the IDs of related Fs. It may be omitted or left as an empty
+    list. It is not part of the contract, so it does not go into the F hash. For the Fs in the F
+    files and the targets in the pending list, `cycles check` checks that `related` is a list of
+    values in the form of an F ID, that the F does not list itself, and that the same ID is not
+    listed twice.
   expectations:
-    - input: "`related`가 없는 F, 그리고 `related`가 빈 목록인 F"
-      output: "`cycles check`가 종료 코드 0으로 끝난다"
+    - input: "An F without `related`, and an F whose `related` is an empty list"
+      output: "`cycles check` ends with exit code 0"
       case: related_allows_missing_and_empty
       runner: node
     - input: >-
-        A의 `related`가 A 자신을 적었다. 또는 F 파일에 있는 다른 F인 B를 2번 적었다. F 파일의 F에서, 그리고 전환 목록의 목표에서
+        The `related` of A lists A itself. Or it lists B, another F in the F files, 2 times. Each of
+        these is tried both on an F in the F files and on a target in the pending list
       output: >-
-        어느 경우든 `cycles check`가 종료 코드 1로 끝난다. 자기 자신이면 A의 식별자를, 중복이면 A의 식별자와 B의 식별자를 알린다
+        In every case, `cycles check` ends with exit code 1. If A lists itself, it reports the ID of
+        A. If there is a duplicate, it reports the ID of A and the ID of B
       case: related_rejects_self_and_duplicates
       runner: node
     - input: >-
-        A의 `related`가 목록이 아니다. 또는 F의 식별자 꼴이 아닌 값이 들어 있다. F 파일의 F에서, 그리고 전환 목록의 목표에서
+        The `related` of A is not a list. Or it contains a value that is not in the form of an F ID.
+        Each of these is tried both on an F in the F files and on a target in the pending list
       output: >-
-        어느 경우든 `cycles check`가 종료 코드 1로 끝나고 A의 식별자와 `related`라는 필드 이름을 알린다
+        In every case, `cycles check` ends with exit code 1 and reports the ID of A and the field
+        name `related`
       case: related_rejects_malformed_value
       runner: node
     - input: >-
-        같은 F에 `related`를 더하기 전과 더한 뒤의 `cycles hash`. 같은 목표에 `related`를 더하기 전과 더한 뒤의 `cycles hash --pending`
+        `cycles hash` before and after adding `related` to the same F. `cycles hash --pending`
+        before and after adding `related` to the same target
       output: >-
-        앞의 두 해시가 같고, 뒤의 두 해시가 같다
+        The first two hashes are the same, and the last two hashes are the same
       case: related_is_not_in_hash
       runner: node
   related: [F-RELATED-002, F-HASH-001]
 
 - id: F-RELATED-002
-  title: F 파일의 F가 `related`로 가리키는 식별자는 F 파일에 있다
+  title: The IDs that an F in the F files references in `related` are in the F files
   rfc: [19, 20, 24, 25]
   scope: [src/domain]
   description: >-
-    F 파일의 F가 `related`로 가리키는 식별자는 F 파일에 있어야 한다. 계약을 가진 F든 전환 표시만 있는 F든
-    된다. 없는 식별자를 적었으면 `cycles check`가 실패하고 그 F의 식별자와 없는 식별자를 알린다.
-    전환 목록의 목표에 적힌 식별자가 F 파일에 있는지는 승격하기 전까지 보지 않는다.
+    An ID that an F in the F files references in `related` must be in the F files. Either an F that
+    has a contract or an F that has only a pending marker will do. If an ID that does not exist is
+    listed, `cycles check` fails and reports the ID of that F and the ID that does not exist.
+    Whether an ID written in a target in the pending list is in the F files is not checked until
+    promotion.
   expectations:
     - input: >-
-        F 파일의 A가 `related`에 계약을 가진 다른 F인 B와 C를 적었다. B와 C는 `related`를
-        적지 않았다
-      output: "`cycles check`가 종료 코드 0으로 끝난다"
+        In the F files, A lists in `related` B and C, which are other Fs that have a contract. B and
+        C have no `related`
+      output: "`cycles check` ends with exit code 0"
       case: related_accepts_known_features
       runner: node
-    - input: "F 파일의 A가 `related`에 전환 표시만 있는 F(`id`와 `pending: true`만 있다)의 식별자를 적었다"
-      output: "`cycles check`가 종료 코드 0으로 끝난다"
+    - input: "In the F files, A lists in `related` the ID of an F that has only a pending marker (it has only `id` and `pending: true`)"
+      output: "`cycles check` ends with exit code 0"
       case: related_accepts_placeholder_feature
       runner: node
-    - input: F 파일의 A가 `related`에 어느 F 파일에도 없는 식별자를 적었다
-      output: "`cycles check`가 종료 코드 1로 끝나고 A의 식별자와 없는 식별자를 알린다"
+    - input: In the F files, A lists in `related` an ID that is in none of the F files
+      output: "`cycles check` ends with exit code 1 and reports the ID of A and the ID that does not exist"
       case: related_rejects_unknown_feature
       runner: node
-    - input: 전환 목록의 목표가 `related`에 어느 F 파일에도 없는 식별자를 적었다
-      output: "`cycles check`가 종료 코드 0으로 끝난다"
+    - input: A target in the pending list lists in `related` an ID that is in none of the F files
+      output: "`cycles check` ends with exit code 0"
       case: related_ignores_unknown_feature_in_target
       runner: node
   related: [F-RELATED-001, F-PENDING-003]
 
 - id: F-RELATED-003
-  title: "`cycles relate`가 F 하나와 그 연관을 보여 준다"
+  title: "`cycles relate` shows one F and its relations"
   rfc: [22, 23, 24, 25]
   scope: [src/cli, src/domain]
   description: >-
-    `cycles relate <F-ID>`는 F 파일의 F 하나와, 그 F가 `related`로 가리키는 F, `related`로 그 F를
-    가리키는 F를 상태와 함께 찍는다. 한 단계만 보여 주고 더 따라가지 않는다. 전환 목록의 목표에 적힌
-    `related`는 보지 않는다. 파일을 읽기만 한다.
+    `cycles relate <F-ID>` prints one F in the F files, the Fs that this F references in `related`,
+    and the Fs that reference this F in `related`, each with its state. It shows only one level and
+    follows no further. It does not look at the `related` written in the targets in the pending
+    list. It only reads files.
   expectations:
     - input: >-
-        F 파일에 계약을 가진 A, B, C, D가 있고 모두 적용됐다. A는 `related`에 B를 적었고, C는 A를
-        적었고, B는 D를 적었다. `cycles relate A`
+        The F files have A, B, C and D, which all have a contract and are all applied. A lists B in
+        `related`, C lists A, and B lists D. Run `cycles relate A`
       output: >-
-        종료 코드 0. A와 그 상태, A가 가리키는 B와 그 상태, A를 가리키는 C와 그 상태가 나오고 D는
-        나오지 않는다. 상태는 모두 적용됨이다
+        Exit code 0. The output has A, B (which A references) and C (which references A), each with
+        its state. D does not appear. All the states are "applied"
       case: relate_lists_feature_and_direct_relations
       runner: node
-    - input: "A와 B가 `related`에 서로를 적었다. `cycles relate A`"
-      output: 종료 코드 0으로 끝나고 B는 A가 가리키는 쪽과 A를 가리키는 쪽에 한 번씩 나온다
+    - input: "A and B list each other in `related`. Run `cycles relate A`"
+      output: Ends with exit code 0, and B appears once among the Fs that A references and once among the Fs that reference A
       case: relate_handles_cycle
       runner: node
     - input: >-
-        F 파일에 A, C, 전환 표시만 있는 E, 갭이 있는 G가 있다. C는 `related`에 A를 적었다. 전환 목록의 E의
-        목표와 G의 목표는 `related`에 A를 적었고, F 파일의 G는 `related`를 적지 않았다. `cycles relate A`와
-        `cycles relate G`
+        The F files have A, C, E (which has only a pending marker) and G (which has an open gap). C
+        lists A in `related`. In the pending list, the target of E and the target of G list A in
+        `related`, and G in the F files has no `related`. Run `cycles relate A` and `cycles relate
+        G`
       output: >-
-        둘 다 종료 코드 0. A를 가리키는 F로 C만 나오고 E와 G는 나오지 않는다. G는 갭 있음이고 가리키는 F가
-        없다
+        Exit code 0 for both. C is the only F that appears as referencing A, and E and G do not
+        appear. G is "gap open" and references no F
       case: relate_ignores_targets
       runner: node
     - input: >-
-        F 파일에 전환 표시만 있는 P와 종료 대기인 R이 있다. C는 `related`에 P를 적었다. R은 `related`에 A를
-        적었고 B는 R을 적었다. `cycles relate P`와 `cycles relate R`
+        The F files have P (which has only a pending marker) and R (which is awaiting retirement). C
+        lists P in `related`. R lists A in `related`, and B lists R. Run `cycles relate P` and
+        `cycles relate R`
       output: >-
-        둘 다 종료 코드 0. P는 승인됨·적용 없음이고 가리키는 F가 없으며 C가 P를 가리킨다. R은 종료
-        대기이고 A를 가리키며 B가 R을 가리킨다
+        Exit code 0 for both. P is "approved, not applied", it references no F, and C references P.
+        R is "awaiting retirement", it references A, and B references R
       case: relate_shows_placeholder_and_retiring
       runner: node
-    - input: F 파일에 없는 식별자를 준다. 식별자를 주지 않는다. 식별자를 둘 준다
-      output: 어느 경우든 종료 코드 2. 표준 출력에는 아무것도 찍지 않는다
+    - input: An ID that is not in the F files is given. Or no ID is given. Or two IDs are given
+      output: Exit code 2 in every case. Prints nothing on standard output
       case: relate_rejects_bad_arguments
       runner: node
     - input: >-
-        갭이 있는 A는 `related`에 적용된 B를 적었고, 갭이 있는 C는 A를 적었다. 연관이 없는 Z도 있다.
-        `cycles relate A --format json`과 `cycles relate Z --format json`
+        A has an open gap and lists B, which is applied, in `related`. C has an open gap and lists
+        A. There is also Z, which has no relations. Run `cycles relate A --format json` and `cycles
+        relate Z --format json`
       output: >-
-        표준 출력이 JSON 문서 하나다. 식별자(id), 상태(state), 이 F가 가리키는 F의 목록(related), 이 F를 가리키는
-        F의 목록(referencedBy)이 있고 목록의 항목마다 식별자와 상태가 있다. A의 id는 A, state는 gap이고, related는 B(applied)
-        하나, referencedBy는 C(gap) 하나다. Z는 두 목록이 모두 빈 목록이다
+        Standard output is a single JSON document. It has the ID (id), the state (state), the list
+        of Fs this F references (related) and the list of Fs that reference this F (referencedBy),
+        and each item in the lists has an ID and a state. For A, id is A, state is gap, related has
+        only B (applied), and referencedBy has only C (gap). For Z, both lists are empty
       case: relate_json_output
       runner: node
   related: [F-RELATED-001, F-RELATED-002]

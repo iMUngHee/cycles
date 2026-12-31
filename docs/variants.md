@@ -1,38 +1,38 @@
-# 저장소 하나에 맞춘 변형
+# A variant fitted to a single repository
 
-Rust 저장소 하나에서 쓰려고 줄여 만든 두 번째 구현이 [프로토콜](protocol.md)과 다르게 한 것을 적는다. 아래에 적은 것 말고는 파일 형식과 종료 코드가 프로토콜과 같다. 형식이 다른 곳이 있어서 참조 구현은 이 변형의 파일을 읽지 못한다. 규칙 번호는 [스키마 문서](schema.md) 7장의 것이다.
+This document lists what a second implementation, reduced for use in a single Rust repository, does differently from the [protocol](protocol.md). Apart from what is listed here, the file formats and the exit codes are the same as in the protocol. Because some formats differ, the reference implementation cannot read the files of this variant. Rule numbers are those of section 7 of the [schema document](schema.md).
 
-따로 만든 이유는 두 가지다. 그 저장소의 게이트는 이미 전체 테스트를 돌리므로 참조 구현을 쓰면 같은 테스트를 한 번 더 돌리게 된다. 또 그 저장소에는 프로토콜의 요구 가운데 필요하지 않은 것이 있었다.
+There are two reasons for building it separately. The gate of that repository already runs the whole test suite, so using the reference implementation would run the same tests once more. And some of the protocol's requirements were not needed in that repository.
 
-## 느슨하게 한 것
+## What is looser
 
-| 항목                    | 프로토콜                                      | 변형                                                                                      | 대신 하는 것                                                                           |
-| ----------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `rfc`                   | 필수                                          | 생략할 수 있다                                                                            | 약속을 바꾸거나 끝낸 이유를 이슈나 커밋에 남긴다                                       |
-| `runner`                | 기대마다 필수                                 | 설정에 실행기가 하나뿐이면 생략할 수 있다                                                 | 그 실행기로 돌린다                                                                     |
-| 케이스의 소유 (S3, S4)  | 케이스 하나는 기대 하나, F 하나에만 속한다    | 테스트 하나를 여러 기대에 쓸 수 있다                                                      | 없음. 테스트가 깨지면 그 테스트를 적은 F를 모두 알린다                                 |
-| 목표의 `case`           | 필수                                          | 비워 둘 수 있다                                                                           | 테스트를 쓸 때 이름을 정한다                                                           |
-| 새 F의 전환 표시 (S6)   | 새 F도 F 파일에 `id`와 `pending: true`를 둔다 | 새 목표는 전환 목록에만 적는다. `pending: true`는 이미 있는 F를 바꾸거나 끝낼 때만 붙인다 | 없음. 승인된 새 목표가 실수로 빠져도 도구는 모른다                                     |
-| F 해시                  | 계약 필드에서 계산해 찍는다                   | 만들지 않는다                                                                             | 계약이 바뀐 것은 `git diff`에서 본다. 목표가 적용된 계약과 같은지(S10)는 직접 비교한다 |
-| 예외 목록 (R3~R5)       | 기한이 있는 예외를 둘 수 있다                 | 없다                                                                                      | 실패하는 테스트가 있으면 전체 검사를 통과하지 못한다                                   |
-| 스펙과 구현의 분리 (B2) | 같은 변경 요청에서 바꾸지 않는다              | 커밋을 나누도록 권한다                                                                    | 없음                                                                                   |
-| 테스트가 이미 있는 동작 | 목표로 올린 뒤 승격한다                       | F 파일에 바로 적는다                                                                      | 테스트가 없는 것만 목표를 거친다                                                       |
-| 명령                    | `check`, `test`, `hash`, `relate`             | `check`, `test`                                                                           |                                                                                        |
+| Item                                       | Protocol                                                    | Variant                                                                                                                | What takes its place                                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `rfc`                                      | Required                                                    | May be omitted                                                                                                         | The reason for changing or ending a promise is left in an issue or a commit                                       |
+| `runner`                                   | Required for every expectation                              | May be omitted if the configuration has only one runner                                                                | That runner is used                                                                                               |
+| Ownership of cases (S3, S4)                | A case belongs to exactly one expectation and one F         | One test may be used for several expectations                                                                          | Nothing. When a test breaks, every F that names it is reported                                                    |
+| `case` of a target                         | Required                                                    | May be left empty                                                                                                      | The name is chosen when the test is written                                                                       |
+| Pending marker of a new F (S6)             | A new F also has its `id` and `pending: true` in the F file | A new target is written only in the pending list. `pending: true` is added only when an existing F is changed or ended | Nothing. The tool does not notice if an approved new target is dropped by mistake                                 |
+| F hash                                     | Computed from the contract fields and printed               | Not created                                                                                                            | A changed contract is seen in `git diff`. Whether a target equals the applied contract (S10) is compared directly |
+| Exception list (R3 to R5)                  | Exceptions with an expiry date are possible                 | Does not exist                                                                                                         | With a failing test the full check does not pass                                                                  |
+| Separation of spec and implementation (B2) | Not changed in the same change request                      | Separate commits are recommended                                                                                       | Nothing                                                                                                           |
+| Behavior that already has a test           | Put on the pending list as a target, then promoted          | Written directly into the F file                                                                                       | Only what has no test goes through a target                                                                       |
+| Commands                                   | `check`, `test`, `hash`, `relate`                           | `check`, `test`                                                                                                        |                                                                                                                   |
 
-## 엄격하게 한 것
+## What is stricter
 
-| 항목                   | 프로토콜                                     | 변형                                                                                                                                             |
-| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 케이스가 있는지 (S9)   | 이름이 테스트 파일에 글자 그대로 있으면 된다 | 그 이름의 테스트 함수가 정확히 하나 있고 `#[ignore]`가 아니어야 한다. 주석에 적힌 이름은 세지 않는다                                             |
-| 통과의 판정 (R1)       | 실행기의 종료 코드를 본다                    | JUnit 보고서에서 케이스마다 결과를 읽는다. 돌지 않은 테스트, 건너뛴 테스트, 같은 이름으로 두 번 돈 테스트는 통과가 아니다                        |
-| 읽지 않는 파일         | 정하지 않는다                                | F 디렉터리의 부모 아래에 도구가 읽지 않는 파일이 있으면 실패다. `README.md`와 전환 목록은 뺀다. 확장자를 `.yml`로 잘못 적은 파일이 여기서 걸린다 |
-| F가 하나도 없는 저장소 | F 0개로 읽고 통과한다                        | 실패다                                                                                                                                           |
-| 목표의 `notes`         | 선택                                         | 필수다. 테스트가 없는 이유와, 지금 지켜지는지를 적는다                                                                                           |
-| 목표의 `related` (S11) | 승격하기 전까지 보지 않는다                  | F 파일이나 전환 목록에 있는 식별자인지 본다                                                                                                      |
+| Item                        | Protocol                                                    | Variant                                                                                                                                                                                                                 |
+| --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Whether a case exists (S9)  | It is enough that the name appears literally in a test file | There must be exactly one test function of that name, and it must not be `#[ignore]`. Names in comments do not count                                                                                                    |
+| Deciding what passed (R1)   | Looks at the exit code of the runner                        | Reads the result of each case from a JUnit report. A test that did not run, a skipped test and a test that ran twice under the same name have not passed                                                                |
+| Files that are not read     | Not defined                                                 | It is a failure if there is a file under the parent of the F directory that the tool does not read. `README.md` and the pending list are exempt. A file whose extension was mistakenly written as `.yml` is caught here |
+| A repository without any F  | Read as 0 Fs, passes                                        | A failure                                                                                                                                                                                                               |
+| `notes` of a target         | Optional                                                    | Required. It states why there is no test and whether the behavior is kept now                                                                                                                                           |
+| `related` of a target (S11) | Not looked at until promotion                               | Checks that the ID is in an F file or on the pending list                                                                                                                                                               |
 
-## 보고서로 판정하기
+## Judging from the report
 
-실행기마다 `run`, `join`, `report`, `files`를 모두 적는다. `report`는 `run`이 쓰는 JUnit 보고서의 경로이고 프로토콜의 설정에는 없는 키다. `files`는 `.gitignore`의 패턴으로 읽어서 `*.rs`가 하위 디렉터리의 파일까지 가리킨다.
+Every runner states all of `run`, `join`, `report` and `files`. `report` is the path of the JUnit report that `run` writes, a key that the protocol's configuration does not have. `files` is read as `.gitignore` patterns, so `*.rs` also refers to files in subdirectories.
 
 ```yaml
 version: 1
@@ -44,15 +44,15 @@ runners:
     files: ["*.rs"]
 ```
 
-- `cycles test`는 옛 보고서를 지우고 `run`을 부른 뒤 새 보고서를 읽는다. 명령이 테스트를 돌리기 전에 멈추면 보고서가 없으므로 판정하지 않고 종료 코드 2로 끝난다.
-- `cycles test --reported`는 테스트를 돌리지 않고 마지막 보고서로 판정한다. 게이트가 전체 테스트를 돌린 직후에 부르면 같은 테스트를 두 번 돌리지 않는다. F에 묶인 테스트가 그 실행에서 빠졌으면 돌지 않은 것으로 나와 실패한다.
-- 보고서를 읽으므로 실패한 케이스를 찾으려고 분류기를 부르거나 하나씩 다시 돌릴 필요가 없다. 대신 도구가 JUnit 형식과 테스트 이름의 형태를 알아야 한다.
+- `cycles test` deletes the old report, calls `run` and then reads the new report. If the command stops before it runs the tests, there is no report, so the tool gives no verdict and ends with exit code 2.
+- `cycles test --reported` runs no tests and judges from the last report. Called right after the gate has run the whole test suite, it avoids running the same tests twice. If a test bound to an F was left out of that run, it shows as not run and fails.
+- Because it reads the report, it does not need to call a classifier or run cases again one at a time to find the failed ones. In return, the tool has to know the JUnit format and the shape of test names.
 
-## F를 쓸 때의 기준
+## Guidelines for writing Fs
 
-그 저장소에서 F를 쓰며 정한 것이다. 프로토콜과 어긋나지 않아 어느 저장소에서나 쓸 수 있다.
+These were settled while writing Fs in that repository. They do not conflict with the protocol, so any repository can use them.
 
-- 구현이 아니라 결과를 쓴다. 함수나 테이블의 이름은 결과를 말하는 데 필요할 때만 쓴다.
-- `description`도 약속이다. 기대에 적힌 만큼만 쓴다.
-- 값 하나는 길어도 한 줄에 쓴다. 그래야 `git diff`에서 바뀐 줄이 곧 바뀐 약속이다.
-- 지킨다고 오해하기 쉽지만 약속하지 않는 동작은 가장 가까운 F의 `notes`에 적는다.
+- Write the result, not the implementation. Use the name of a function or a table only when it is needed to state the result.
+- `description` is a promise too. Write no more than the expectations state.
+- Write each value on one line, even if it is long. Then a changed line in `git diff` is exactly a changed promise.
+- Behavior that is easily mistaken for a promise but is not one goes into the `notes` of the nearest F.

@@ -1,135 +1,144 @@
 - id: F-MODEL-001
-  title: 규칙을 지키면 적용된 계약은 검증돼 있다
+  title: If the rules are kept, the applied contract is verified
   rfc: [4, 5, 12, 15, 18, 24, 25]
   scope: [spec/test/model]
   description: >-
-    변경 요청이 다음 두 규칙을 지키면, 어떤 순서로 들어와도 모델의 성질이 성립한다. 첫째는 변경
-    종류의 규칙으로, 스펙 변경은 전환 목록과 F 파일의 전환 표시만 바꾸고, 구현 변경은 승격과 종료
-    정리로만 F 파일의 계약과 전환 목록을 바꾼다. 둘째는 실행과 예외의 규칙으로, 예외에 오른 케이스를
-    뺀 F 파일의 케이스는 모두 통과하고, 예외는 F 파일의 케이스 가운데 실제로 깨진 것만 기한 안에서
-    가리키고, 승격하는 F에는 예외를 남기지 않는다. 이때 적용된 계약은 그 케이스가 통과하는 것을
-    확인받고 적용된 것이다. 적용된 계약은 승격과 종료 정리로만 바뀌고, 승격은 승인된 목표를 그대로
-    옮긴다. 목표와 종료 요청은 스펙 변경으로만 생기고 바뀌며, 승격, 종료 정리, 스펙 변경으로만
-    사라진다. 스펙 변경은 목표를 종료 요청으로, 종료 요청을 목표로 바꿀 수도 있다. F 파일의
-    전환 표시와 전환 목록은 언제나 서로 맞고, 목표는 적용된 계약과 다르다. 변경 요청이 머지된 직후에는 적용된 계약의 케이스가 모두 돌려져 통과했거나
-    유효한 예외가 걸려 있고, 그때의 예외는 실제로 깨진 케이스만 가리킨다. 종료한 식별자는
-    다시 쓰이지 않는다. 저장소 밖의 사정으로 케이스가 깨지는 경우에도 성립한다.
+    If change requests keep the following two rules, the properties of the model hold, whatever
+    order the change requests come in. The first is the rule on kinds of change: a spec change
+    changes only the pending list and the pending markers in the F files, and an implementation
+    change changes the contracts in the F files and the pending list only through promotion and
+    retirement cleanup. The second is the rule on runs and exceptions: all cases in the F files
+    pass, except those on the exception list; an exception points only to cases in the F files that
+    are really broken, and only within its expiry date; and no exception is left on an F being
+    promoted. Then an applied contract is one that was applied after its cases were confirmed to
+    pass. An applied contract changes only through promotion and retirement cleanup, and promotion
+    moves the approved target as it is. Targets and retirement requests are created and changed only
+    by a spec change, and disappear only through promotion, retirement cleanup or a spec change. A
+    spec change may also turn a target into a retirement request, or a retirement request into a
+    target. The pending markers in the F files and the pending list always match, and a target
+    differs from the applied contract. Right after a change request is merged, all cases of the
+    applied contract have been run and each has either passed or has a valid exception, and the
+    exceptions at that moment point only to cases that are really broken. A retired ID is not used
+    again. All this also holds when a case breaks because of something outside the repository.
   expectations:
-    - input: 규칙을 모두 지키는 모델을 가능한 모든 순서로 검사한다
-      output: 모든 성질이 성립한다
+    - input: Check the model that keeps all the rules, in every possible order
+      output: All properties hold
       case: model_rules_hold
       runner: tla
-    - input: 적용된 계약에만 있고 목표에는 없는 케이스가 저장소 밖의 사정으로 깨질 수 있는 모델
-      output: 모든 성질이 성립한다
+    - input: A model in which a case that is only in the applied contract and not in the target can break because of something outside the repository
+      output: All properties hold
       case: model_rules_hold_under_incident
       runner: tla
-    - input: 적용된 계약과 목표가 함께 가진 케이스가 저장소 밖의 사정으로 깨질 수 있는 모델
-      output: 모든 성질이 성립한다
+    - input: A model in which a case that the applied contract and the target both have can break because of something outside the repository
+      output: All properties hold
       case: model_rules_hold_under_shared_incident
       runner: tla
 
 - id: F-MODEL-002
-  title: 변경 종류의 규칙 하나를 빼면 정해진 성질이 깨진다
+  title: Removing one rule on kinds of change breaks a specific property
   rfc: [4, 5, 12, 15, 18, 24]
   scope: [spec/test/model]
   description: >-
-    스펙 변경과 구현 변경이 할 수 있는 일을 정한 규칙마다 그것이 막는 것이 있다. 규칙 하나만 뺀
-    모델은 그 규칙이 지키던 성질에서 반례가 나온다. 다른 성질이 깨지거나 아무것도 깨지지 않으면
-    규칙과 성질의 대응이 틀린 것이다.
+    Each rule on what spec changes and implementation changes can do prevents something. A model
+    with only one rule removed gives a counterexample to the property that the rule upheld. If a
+    different property breaks, or if nothing breaks, the mapping between rules and properties is
+    wrong.
   expectations:
-    - input: 스펙 변경이 F 파일의 계약을 직접 바꿀 수 있다. 케이스 이름은 같고 기대 출력만 다른 계약으로 바꾼다
-      output: 옛 테스트가 통과하는데도 적용된 계약이 검증돼 있다는 성질이 깨진다
+    - input: A spec change can directly change the contract in the F file. It changes it to a contract that has the same case names and differs only in the expected output
+      output: Breaks the property that the applied contract is verified, even though the old tests pass
       case: model_breaks_when_spec_edits_applied
       runner: tla
-    - input: 구현 변경이 목표와 다른 계약을 F 파일에 넣을 수 있다
-      output: 적용된 계약은 승인된 목표를 옮긴 것이라는 성질이 깨진다
+    - input: An implementation change can put a contract that differs from the target into the F file
+      output: Breaks the property that the applied contract was moved from the approved target
       case: model_breaks_when_promotion_differs_from_target
       runner: tla
-    - input: 구현 변경이 F 파일의 계약을 승격이나 종료 정리 없이 줄이거나 지울 수 있다
-      output: 적용된 계약은 승격과 종료 정리로만 바뀐다는 성질이 깨진다
+    - input: An implementation change can reduce or delete the contract in the F file without promotion or retirement cleanup
+      output: Breaks the property that the applied contract changes only through promotion and retirement cleanup
       case: model_breaks_when_impl_edits_applied
       runner: tla
-    - input: 구현 변경이 목표를 더하거나 고칠 수 있다
-      output: 목표는 스펙 변경으로만 생기고 바뀐다는 성질이 깨진다
+    - input: An implementation change can add or edit a target
+      output: Breaks the property that a target is created and changed only by a spec change
       case: model_breaks_when_impl_edits_target
       runner: tla
-    - input: 구현 변경이 승격 없이 목표를 뺄 수 있다
-      output: 목표는 승격되거나 스펙 변경으로 빠질 때만 사라진다는 성질이 깨진다
+    - input: An implementation change can remove a target without promotion
+      output: Breaks the property that a target disappears only when it is promoted or removed by a spec change
       case: model_breaks_when_impl_drops_target
       runner: tla
-    - input: 구현 변경이 종료 요청을 더하거나, 종료 정리 없이 뺄 수 있다
-      output: 종료 요청은 스펙 변경으로만 생기고, 종료 정리나 스펙 변경으로만 사라진다는 성질이 깨진다
+    - input: An implementation change can add a retirement request, or remove one without retirement cleanup
+      output: Breaks the property that a retirement request is created only by a spec change and disappears only through retirement cleanup or a spec change
       case: model_breaks_when_impl_edits_retire
       runner: tla
-    - input: 종료 정리를 마친 식별자에 새 목표를 올릴 수 있다
-      output: 종료한 식별자는 다시 쓰이지 않는다는 성질이 깨진다
+    - input: A new target can be added for an ID whose retirement cleanup is finished
+      output: Breaks the property that a retired ID is not used again
       case: model_breaks_when_retired_id_reused
       runner: tla
-    - input: 전환 표시와 전환 목록이 맞는지 보지 않는다. 스펙 변경이 목표를 빼면서 전환 표시를 남긴다
-      output: F 파일의 전환 표시와 전환 목록이 서로 맞는다는 성질이 깨진다
+    - input: Whether the pending markers and the pending list match is not checked. A spec change removes a target and leaves the pending marker behind
+      output: Breaks the property that the pending markers in the F files and the pending list match
       case: model_breaks_without_placeholder_check
       runner: tla
-    - input: 목표와 적용된 계약의 F 해시가 달라야 한다는 검사만 뺀다. 적용된 h1에 전환 표시를 더하고 목표로 h1을 올린다
-      output: 목표는 적용된 계약과 다르다는 성질이 깨진다
+    - input: Only the check that the F hashes of the target and the applied contract must differ is removed. A pending marker is added to the applied h1, and h1 is added as the target
+      output: Breaks the property that a target differs from the applied contract
       case: model_breaks_when_target_equals_applied
       runner: tla
 
 - id: F-MODEL-004
-  title: 실행과 예외의 규칙 하나를 빼면 정해진 성질이 깨진다
+  title: Removing one rule on runs and exceptions breaks a specific property
   rfc: [5, 12, 18]
   scope: [spec/test/model]
   description: >-
-    적용된 계약의 케이스가 통과해야 한다는 규칙과 예외 목록의 규칙마다 그것이 막는 것이 있다.
-    규칙 하나만 뺀 모델은 그 규칙이 지키던 성질에서 반례가 나온다.
+    The rule that the cases of the applied contract must pass and each of the rules on the exception
+    list prevent something. A model with only one rule removed gives a counterexample to the
+    property that the rule upheld.
   expectations:
-    - input: 적용된 계약의 케이스가 실패해도 변경 요청이 통과한다. 승격하는 F에 예외를 남기지 않는 규칙은 그대로다
-      output: 적용된 계약이 검증돼 있다는 성질이 깨진다
+    - input: A change request passes even if a case of the applied contract fails. The rule that no exception is left on an F being promoted stays in place
+      output: Breaks the property that the applied contract is verified
       case: model_breaks_when_applied_cases_may_fail
       runner: tla
-    - input: 승격하는 F에 예외를 남길 수 있다. 적용된 계약의 케이스가 통과해야 한다는 규칙은 그대로다
-      output: 적용된 계약이 검증돼 있다는 성질이 깨진다
+    - input: An exception can be left on an F being promoted. The rule that the cases of the applied contract must pass stays in place
+      output: Breaks the property that the applied contract is verified
       case: model_breaks_with_exception_left_on_promotion
       runner: tla
-    - input: 예외가 적용된 계약의 케이스가 아닌 것을 가리킬 수 있다
-      output: 예외는 적용된 계약의 케이스를 가리킨다는 성질이 깨진다
+    - input: An exception can point to something that is not a case of the applied contract
+      output: Breaks the property that an exception points to a case of the applied contract
       case: model_breaks_with_exception_outside_applied
       runner: tla
-    - input: 예외에 오른 케이스가 통과해도 된다
-      output: 머지 직후의 예외는 실제로 깨져 있다는 성질이 깨진다
+    - input: A case on the exception list is allowed to pass
+      output: Breaks the property that right after a merge the cases on the exception list are really broken
       case: model_breaks_when_excepted_case_may_pass
       runner: tla
-    - input: 예외에 오른 케이스를 돌리지 않아도 된다
-      output: 머지 직후에는 적용된 계약의 케이스가 모두 돌려져 확인된다는 성질이 깨진다
+    - input: A case on the exception list does not have to be run
+      output: Breaks the property that right after a merge all cases of the applied contract have been run and checked
       case: model_breaks_when_excepted_case_not_run
       runner: tla
-    - input: 기한이 지난 예외를 둔 채로 변경 요청이 통과한다
-      output: 머지 직후의 예외는 기한 안이라는 성질이 깨진다
+    - input: A change request passes with an expired exception left in place
+      output: Breaks the property that right after a merge the exceptions are within their expiry dates
       case: model_breaks_when_expired_exception_allowed
       runner: tla
 
 - id: F-MODEL-003
-  title: 막힌 상태에서도 변경 요청만으로 가는 탈출 경로가 있다
+  title: Even from a blocked state there is an escape path that uses only change requests
   rfc: [4, 5, 12, 15, 18, 25]
   scope: [spec/test/model]
   description: >-
-    규칙이 정상적인 작업을 가두지 않는다. 종료 정리를 마치기 전의 어느 상태에서든, 변경 요청만으로
-    계약이 깨끗하게 적용된 상태에 도달할 수 있다. 어느 상태에서든 F가 없는 상태나 종료를 마친
-    상태에 도달할 수 있다. 저장소 밖의 사정이 풀리기를 기다려야만 하는 상태가 없다. 고칠 수 없게
-    깨진 케이스를 가진 계약에는 도달하지 못하는 것이 맞는 동작이다.
+    The rules do not trap normal work. From any state before retirement cleanup is finished, change
+    requests alone can reach a state where the contract is cleanly applied. From any state, a state
+    with no F or a state where retirement is finished can be reached. There is no state where the
+    only option is to wait for a situation outside the repository to clear up. For a contract that
+    has a case broken beyond repair, not being able to reach it is the correct behavior.
   expectations:
-    - input: 규칙을 모두 지키는 모델에서, 종료 정리를 마치기 전의 모든 상태
-      output: 어느 계약으로든 깨끗하게 적용된 상태에 도달할 수 있다. 모든 상태에서 F가 없는 상태와 종료를 마친 상태에 도달할 수 있다
+    - input: In the model that keeps all the rules, every state before retirement cleanup is finished
+      output: For any contract, a state where it is cleanly applied can be reached. From every state, a state with no F and a state where retirement is finished can be reached
       case: model_can_always_escape
       runner: tla
-    - input: 적용된 계약에만 있고 목표에는 없는 케이스가 고칠 수 없게 깨진 모델
-      output: 그 케이스가 없는 계약이 깨끗하게 적용된 상태, F가 없는 상태, 종료를 마친 상태에 도달할 수 있다
+    - input: A model in which a case that is only in the applied contract and not in the target is broken beyond repair
+      output: A state where a contract without that case is cleanly applied, a state with no F, and a state where retirement is finished can all be reached
       case: model_can_escape_incident
       runner: tla
-    - input: 적용된 계약과 목표가 함께 가진 케이스가 고칠 수 없게 깨진 모델
-      output: 그 케이스를 가진 계약이 깨끗하게 적용된 상태에는 도달하지 못하는 상태가 있다
+    - input: A model in which a case that the applied contract and the target both have is broken beyond repair
+      output: There are states from which a state where a contract with that case is cleanly applied cannot be reached
       case: model_shared_incident_blocks_contract
       runner: tla
-    - input: 적용된 계약과 목표가 함께 가진 케이스가 고칠 수 없게 깨진 모델에서 F를 없애려 한다
-      output: F가 없는 상태와 종료를 마친 상태에는 도달할 수 있다
+    - input: In a model in which a case that the applied contract and the target both have is broken beyond repair, try to get rid of the F
+      output: A state with no F and a state where retirement is finished can be reached
       case: model_shared_incident_allows_retiring
       runner: tla

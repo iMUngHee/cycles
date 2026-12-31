@@ -1,91 +1,102 @@
 - id: F-CONFIG-001
-  title: 설정 파일이 없으면 기본값으로 읽는다
+  title: Without a configuration file, the defaults are used
   rfc: [8, 11, 15, 16]
   scope: [src/parse, src/cli]
   description: >-
-    설정은 저장소 루트의 `cycles.yaml`에 둔다. 파일이 없으면 F는 `spec/features`, 전환 목록은
-    `spec/pending.yaml`, 예외 목록은 `spec/exceptions.yaml`에서 읽는다. 설정에 적은 값은 기본값을
-    대신한다. 실행기에는 기본값이 없다.
+    The configuration is in `cycles.yaml` at the repository root. If the file does not exist, Fs are
+    read from `spec/features`, the pending list from `spec/pending.yaml` and the exception list from
+    `spec/exceptions.yaml`. A value written in the configuration replaces the default. Runners have
+    no default.
   expectations:
-    - input: 설정 파일이 없고 `spec/features`에 실행기를 가리키는 F가 있다
-      output: 기본 경로에서 그 F를 읽는다. 실행기에는 기본값이 없으므로 그 F의 실행기가 설정에 없다고 알리고 종료 코드 1로 끝난다
+    - input: There is no configuration file, and `spec/features` has an F that names a runner
+      output: Reads that F from the default path. Runners have no default, so it reports that the runner of that F is not in the configuration and ends with exit code 1
       case: config_absent_uses_defaults
       runner: node
-    - input: 설정이 F의 디렉터리를 다른 경로로 적었다
-      output: 그 경로의 F를 읽고 기본 경로는 읽지 않는다
+    - input: The configuration sets a different path for the F directory
+      output: Reads the Fs at that path and does not read the default path
       case: config_overrides_paths
       runner: node
-    - input: 설정 파일이 형식에 맞지 않는다
-      output: 종료 코드 2. 틀린 곳을 알린다
+    - input: The configuration file has an invalid format
+      output: Exit code 2. Reports where it is wrong
       case: config_rejects_invalid
       runner: node
-    - input: 예외 기한의 상한이 3650일을 넘는다
-      output: 종료 코드 2. 범위를 알린다
+    - input: The upper limit on exception expiry is more than 3650 days
+      output: Exit code 2. Reports the allowed range
       case: config_rejects_exception_days_out_of_range
       runner: node
 
 - id: F-CLI-001
-  title: 종료 코드와 출력으로 결과를 알린다
+  title: Reports the result through the exit code and the output
   rfc: [6, 11, 15, 18, 20, 21]
   scope: [src/cli]
   description: >-
-    종료 코드는 3가지다. 0은 통과, 1은 실패가 있음, 2는 판정할 수 없음(틀린 사용법, 읽을 수 없는
-    설정이나 입력, 없는 F의 디렉터리, 시작할 수 없는 실행기)이다. 결과는 사람이 읽는 글로 내고,
-    `--format json`을 주면 문서 하나로 낸다.
+    There are 3 exit codes. 0 means pass, 1 means there is a failure, and 2 means no verdict can be
+    given (wrong usage, a configuration or input that cannot be read, an F directory that does not
+    exist, a runner that cannot be started). The result is written as text for people to read, or as
+    a single document if `--format json` is given.
   expectations:
-    - input: 통과하는 저장소, 실패하는 케이스가 있는 저장소, 형식에 맞지 않는 설정이 있는 저장소
-      output: 종료 코드가 차례로 0, 1, 2다
+    - input: A repository that passes, a repository with a failing case, and a repository with a configuration in an invalid format
+      output: The exit codes are 0, 1 and 2, in that order
       case: cli_exit_codes
       runner: node
     - input: >-
-        상태가 서로 다른 F 4개(적용됨, 승인됨·적용 없음, 갭 있음, 종료 대기)가 있는 저장소에서
-        `cycles test --format json`. 갭이 있는 F는 적용된 계약과 목표가 다르다
+        `cycles test --format json` in a repository with 4 Fs in different states (applied;
+        approved, not applied; gap open; awaiting retirement). For the F with the open gap, the
+        applied contract and the target differ
       output: >-
-        표준 출력이 JSON 문서 하나다. 식별자마다 상태(state), 적용된 F 해시(hash), 목표의 F
-        해시(target), 케이스마다 이름과 결과가 있고, 실패의 목록이 있다. state는 applied, approved,
-        gap, retiring 가운데 하나다. hash와 target 키는 항상 있다. 적용된 계약이 없으면 hash가
-        null이고, 목표가 없으면 target이 null이다. 갭이 있는 F는 hash와 target이 서로 다르다
+        Standard output is a single JSON document. For each ID it has the state (state), the applied
+        F hash (hash), the F hash of the target (target), and the name and result of each case. It
+        also has a list of failures. state is one of applied, approved, gap and retiring. The hash
+        and target keys are always present. hash is null if there is no applied contract, and target
+        is null if there is no target. For the F with the open gap, hash and target differ from each
+        other
       case: cli_json_output
       runner: node
-    - input: 없는 명령이나 없는 옵션을 준다
-      output: 종료 코드 2. 사용법을 알린다
+    - input: A command that does not exist or an option that does not exist is given
+      output: Exit code 2. Reports the usage
       case: cli_rejects_unknown_usage
       runner: node
-    - input: F의 디렉터리로 적은 경로가 파일이다. 전환 목록의 경로가 디렉터리다. `--repo`로 준 경로가 없다
-      output: 어느 경우든 종료 코드 2. 실패로 알리지 않는다
+    - input: The path set as the F directory is a file. Or the path of the pending list is a directory. Or the path given with `--repo` does not exist
+      output: Exit code 2 in every case. It is not reported as a failure
       case: cli_unreadable_input_is_undecided
       runner: node
     - input: >-
-        다음 경우마다 `check`, `test`, `hash`를 부른다. 설정의 `paths.features`가 없는 디렉터리를
-        가리킨다. 설정 파일이 없고 기본 경로 `spec/features`도 없다. 대조로, `paths.features`가 가리키는
-        디렉터리가 있고 그 안에 `*.yaml`이 없다. 어느 경우든 전환 목록과 예외 목록은 없다
+        Call `check`, `test` and `hash` in each of the following cases. First, `paths.features` in
+        the configuration points to a directory that does not exist. Second, there is no
+        configuration file and the default path `spec/features` does not exist either. As a control,
+        the directory that `paths.features` points to exists and has no `*.yaml` in it. In every
+        case, there is no pending list and no exception list
       output: >-
-        없는 디렉터리의 두 경우는 세 명령 모두 종료 코드 2다. 없는 경로를 표준 오류에 알리고 표준 출력에는
-        아무것도 찍지 않는다. 디렉터리가 있으면 비어 있어도 세 명령 모두 종료 코드 0이고, `check`는 F를 0개
-        읽었다고 알린다
+        In the two cases where the directory does not exist, all three commands end with exit code
+        2. They report the missing path on standard error and print nothing on standard output. If
+        the directory exists, all three commands end with exit code 0 even though it is empty, and
+        `check` reports that it read 0 Fs
       case: cli_missing_features_directory_is_undecided
       runner: node
     - input: "`cycles guard F-A-001`"
-      output: 종료 코드 2. 없는 명령이라고 알리고 사용법을 찍는다. 사용법에 guard가 없다
+      output: Exit code 2. Reports that the command does not exist and prints the usage. The usage does not contain guard
       case: cli_rejects_removed_guard_command
       runner: node
   related: [F-PENDING-001]
 
 - id: F-CLI-002
-  title: 식별자를 받는 명령은 구조의 문제를 먼저 알린다
+  title: Commands that take an ID report structure problems first
   rfc: [23]
   scope: [src/cli]
   description: >-
-    식별자를 받는 명령(`cycles test`, `cycles hash`, `cycles relate`)은 F 파일, 전환 목록, 예외
-    목록의 구조에 문제가 있으면 식별자를 고르거나 결과를 찍기 전에 `cycles check`와 같은 형식으로
-    문제를 알리고 종료 코드 1로 끝난다. 케이스를 돌리지 않는다.
+    If there is a problem in the structure of the F files, the pending list or the exception list,
+    the commands that take an ID (`cycles test`, `cycles hash`, `cycles relate`) report the problem
+    in the same format as `cycles check` and end with exit code 1, before they select an ID or print
+    a result. They run no cases.
   expectations:
     - input: >-
-        같은 식별자의 F가 두 파일에 있는 저장소에서 `cycles test`, `cycles hash`, `cycles relate`를
-        있는 식별자와 없는 식별자로 각각 부르고, `--format json`으로도 부른다
+        In a repository where Fs with the same ID are in two files, call each of `cycles test`,
+        `cycles hash` and `cycles relate` with an ID that exists and with an ID that does not exist,
+        and make the same calls with `--format json` as well
       output: >-
-        어느 경우든 종료 코드 1. 케이스를 돌리지 않고 결과를 찍지 않으며 `cycles check`와 같은 형식으로
-        문제를 알린다. 구조의 문제가 없는 식별자보다 먼저 알려진다
+        Exit code 1 in every case. Runs no cases, prints no result, and reports the problem in the
+        same format as `cycles check`. The structure problem is reported ahead of the ID that does
+        not exist
       case: cli_reports_structure_problems_first
       runner: node
   related: [F-RELATED-003, F-RUN-002, F-HASH-002]

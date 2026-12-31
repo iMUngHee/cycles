@@ -1,33 +1,41 @@
 ------------------------------- MODULE Cycles -------------------------------
 (***************************************************************************)
-(* Cycles 프로토콜의 상태 기계 모델.                                        *)
+(* State machine model of the Cycles protocol.                             *)
 (*                                                                         *)
-(* 대상: docs/protocol.md 5.4, 9장, 10장과 docs/schema.md 7장의 규칙.       *)
-(* 한 단계는 변경 요청 하나의 머지이거나 저장소 밖에서 일어나는 변화다.      *)
-(* 변경 요청은 임의의 변경을 제안하고, 규칙을 지킨 것만 상태를 바꾼다.       *)
-(* 규칙에는 도구가 한 시점에서 확인하는 것(Checks)과 리뷰가 변경의 앞뒤를    *)
-(* 비교해 지키는 것(SpecChange와 ImplChange의 조건)이 함께 들어 있다.        *)
+(* Subject: the rules in docs/protocol.md section 5.4, section 9 and       *)
+(* section 10, and in docs/schema.md section 7.                            *)
+(* One step is either the merge of one change request or a change that     *)
+(* happens outside the repository.                                         *)
+(* A change request proposes an arbitrary change, and only one that keeps  *)
+(* the rules changes the state.                                            *)
+(* The rules include both what the tool checks at one point in time        *)
+(* (Checks) and what review upholds by comparing before and after the      *)
+(* change (the conditions of SpecChange and ImplChange).                   *)
 (*                                                                         *)
-(* 범위와 가정                                                              *)
-(*  - F 하나, 계약 리비전 3개(h1, h2, h3), 케이스 3개(a, b, c).             *)
-(*    h1과 h3의 케이스는 {a, b}, h2는 {a, c}.                               *)
-(*    h3은 케이스 이름은 그대로 두고 계약의 내용만 바꾼 경우다.              *)
-(*  - F가 하나라서 케이스를 F 사이에서 옮기는 목표와, 그것을 함께 승격하는   *)
-(*    규칙은 모델 밖이다.                                                   *)
-(*  - 브랜치 하나. 브랜치 사이의 반영과 설정 변경은 뺐다.                    *)
-(*  - world는 케이스마다의 실행 결과다. 실행기가 케이스를 실제로 돌렸다고    *)
-(*    가정한다. 스펙 변경은 실행 결과를 바꾸지 않는다고 가정하고, 실행마다   *)
-(*    결과가 달라지는 것은 Break와 Recover로만 나타낸다.                     *)
-(*  - 예외의 기한은 "ok"와 "expired" 두 값으로 줄였다.                      *)
-(*  - 돌리지 않은 케이스는 "absent"로 따로 둔다.                            *)
+(* Scope and assumptions                                                   *)
+(*  - One F, 3 contract revisions (h1, h2, h3), 3 cases (a, b, c).         *)
+(*    The cases of h1 and h3 are {a, b}, those of h2 are {a, c}.           *)
+(*    h3 stands for a change that keeps the case names and changes only    *)
+(*    the content of the contract.                                         *)
+(*  - There is only one F, so targets that move a case between Fs, and the *)
+(*    rule that promotes them together, are outside the model.             *)
+(*  - One branch. Propagation between branches and changes to the          *)
+(*    configuration are left out.                                          *)
+(*  - world is the run result of each case. The model assumes that the     *)
+(*    runner really ran the case. It assumes that a spec change does not   *)
+(*    change run results, and results that differ from run to run are      *)
+(*    expressed only by Break and Recover.                                 *)
+(*  - The expiry date of an exception is reduced to two values, "ok" and   *)
+(*    "expired".                                                           *)
+(*  - A case that has not been run is kept apart as "absent".              *)
 (***************************************************************************)
 EXTENDS FiniteSets
 
 CONSTANTS
-    None,       \* 없음을 나타내는 값
-    Variant,    \* "spec": 문서의 규칙. 그 밖은 규칙 하나를 일부러 뺀 것
-    InitMode,   \* "empty": 빈 저장소. "applied": h1이 적용된 저장소
-    NoPass      \* 다시 통과시킬 수 없는 케이스 (동작을 일부러 없앤 경우)
+    None,       \* the value that stands for none
+    Variant,    \* "spec": the rules of the documents. Any other value removes one rule on purpose
+    InitMode,   \* "empty": an empty repository. "applied": a repository with h1 applied
+    NoPass      \* cases that cannot be made to pass again (the behavior was removed on purpose)
 
 Hashes   == {"h1", "h2", "h3"}
 AllCases == {"a", "b", "c"}
@@ -35,14 +43,14 @@ CasesOf(h) == IF h = "h2" THEN {"a", "c"} ELSE {"a", "b"}
 Retire   == "retire"
 
 VARIABLES
-    applied,    \* F 파일의 계약: 적용된 F 해시. 없으면 None
-    target,     \* 전환 목록: 목표의 F 해시, 종료 요청(Retire), 없으면 None
-    mark,       \* F 파일의 전환 표시(pending: true)가 있는가
-    exc,        \* 예외 목록: 케이스마다 "none", "ok", "expired"
-    world,      \* 케이스의 실행 결과: "absent"(돌리지 않음), "fail", "pass"
-    by,         \* 직전 단계: "spec", "impl"(변경 요청의 머지), "env"(저장소 밖)
-    verified,   \* 검증용 기록: 실제로 검증된 계약. 규칙의 판정과 따로 계산한다
-    retired     \* 종료 정리가 끝났는가
+    applied,    \* contract in the F file: the applied F hash. None if there is none
+    target,     \* pending list: the F hash of the target, a retirement request (Retire), None if neither
+    mark,       \* whether the F file has the pending marker (pending: true)
+    exc,        \* exception list: "none", "ok" or "expired" for each case
+    world,      \* run result of each case: "absent" (not run), "fail", "pass"
+    by,         \* previous step: "spec", "impl" (merge of a change request), "env" (outside the repository)
+    verified,   \* record for verification: the contract really verified. Computed apart from the verdict of the rules
+    retired     \* whether retirement cleanup is finished
 
 vars == <<applied, target, mark, exc, world, by, verified, retired>>
 
@@ -53,26 +61,30 @@ WorldDomain  == [AllCases -> {"absent", "fail", "pass"}]
 Excepted(e) == {c \in AllCases : e[c] # "none"}
 AfterMerge  == by # "env"
 
-\* 통과해야 하는 케이스: F 파일의 계약에 적힌 케이스. 목표의 케이스는 들지 않는다.
+\* Cases that must pass: the cases written in the contract in the F file. Cases of the target are
+\* not included.
 Required(a) == IF a = None THEN {} ELSE CasesOf(a)
 
-\* 전환 표시와 전환 목록이 서로 맞는다. 종료 요청은 계약이 있는 F에만 건다.
+\* The pending marker and the pending list match. A retirement request is made only for an F that
+\* has a contract.
 PlaceholderOk(a, t, m) ==
     /\ m = (t # None)
     /\ (t = Retire => a # None)
 
-\* 목표는 적용된 계약과 다르다.
+\* A target differs from the applied contract.
 TargetDiffersOk(a, t) == t \in Hashes => t # a
 
-\* 예외가 가리킬 수 있는 케이스
+\* Cases that an exception can point to
 ExcScope(a, t) ==
     IF Variant = "excOffApplied"
-    THEN Required(a) \cup (IF t \in Hashes THEN CasesOf(t) ELSE {})  \* 뺀 규칙 대신: 목표의 케이스도
+    THEN Required(a) \cup (IF t \in Hashes THEN CasesOf(t) ELSE {})  \* in place of the removed rule: cases of the target too
     ELSE Required(a)
 
 (***************************************************************************)
-(* 머지한 뒤의 상태에서 보는 것. promoted는 이 변경이 승격인지다.            *)
-(* 승격인지는 변경의 앞뒤를 봐야 알 수 있어서 마지막 줄은 리뷰의 규칙이다.   *)
+(* What is looked at in the state after the merge. promoted says whether   *)
+(* this change is a promotion. Whether it is a promotion can be known only *)
+(* by looking at before and after the change, so the last line is a rule   *)
+(* of review.                                                              *)
 (***************************************************************************)
 Checks(a2, t2, m2, e2, w2, promoted) ==
     LET ex == Excepted(e2)
@@ -102,9 +114,9 @@ Init ==
             /\ verified = None
 
 (***************************************************************************)
-(* 스펙 변경: 전환 목록과 F 파일의 전환 표시만 바꾼다. 목표를 더하고,      *)
-(* 고치고, 빼고, 종료 요청과 맞바꿀 수 있다. F 파일의 계약은               *)
-(* 바꾸지 않는다.                                                          *)
+(* Spec change: changes only the pending list and the pending marker in    *)
+(* the F file. It can add, edit and remove a target, and swap it with a    *)
+(* retirement request. It does not change the contract in the F file.      *)
 (***************************************************************************)
 SpecChange ==
     \E a2 \in Hashes \cup {None}, t2 \in TargetDomain, m2 \in BOOLEAN :
@@ -113,7 +125,7 @@ SpecChange ==
         /\ \/ a2 = applied
            \/ /\ Variant = "specEditsApplied"
               /\ applied # None /\ a2 # None
-              /\ CasesOf(a2) = CasesOf(applied)      \* 케이스 이름은 같고 내용만 다르다
+              /\ CasesOf(a2) = CasesOf(applied)      \* same case names, only the content differs
         /\ Checks(a2, t2, m2, exc, world, FALSE)
         /\ applied' = a2
         /\ target' = t2
@@ -121,24 +133,24 @@ SpecChange ==
         /\ by' = "spec"
         /\ UNCHANGED <<exc, world, verified, retired>>
 
-\* 구현 변경이 F 파일의 계약과 전환 목록에 할 수 있는 일
+\* What an implementation change can do to the contract in the F file and to the pending list
 ImplMoves(a2, t2, m2) ==
-    \/ <<a2, t2, m2>> = <<applied, target, mark>>                 \* 건드리지 않는다
-    \/ /\ target \in Hashes                                       \* 승격
+    \/ <<a2, t2, m2>> = <<applied, target, mark>>                 \* leaves them alone
+    \/ /\ target \in Hashes                                       \* promotion
        /\ t2 = None /\ m2 = FALSE
        /\ IF Variant = "promotionDiffers" THEN a2 \in Hashes \ {applied} ELSE a2 = target
-    \/ /\ target = Retire                                         \* 종료 정리
+    \/ /\ target = Retire                                         \* retirement cleanup
        /\ a2 = None /\ t2 = None /\ m2 = FALSE
-    \/ /\ Variant = "implEditsApplied"                            \* 승격 없이 계약을 지운다
+    \/ /\ Variant = "implEditsApplied"                            \* deletes the contract without promotion
        /\ target = None /\ applied # None
        /\ a2 = None /\ t2 = None /\ m2 = FALSE
-    \/ /\ Variant = "implEditsTarget"                             \* 목표를 더하거나 고친다
+    \/ /\ Variant = "implEditsTarget"                             \* adds or edits a target
        /\ target # Retire
        /\ a2 = applied /\ t2 \in Hashes /\ t2 # target /\ m2 = TRUE
-    \/ /\ Variant = "implDropsTarget"                             \* 승격 없이 목표를 뺀다
+    \/ /\ Variant = "implDropsTarget"                             \* removes the target without promotion
        /\ target \in Hashes
        /\ a2 = applied /\ t2 = None /\ m2 = FALSE
-    \/ /\ Variant = "implEditsRetire"                             \* 종료 요청을 더하거나 뺀다
+    \/ /\ Variant = "implEditsRetire"                             \* adds or removes a retirement request
        /\ a2 = applied
        /\ \/ (target = None /\ t2 = Retire /\ m2 = TRUE)
           \/ (target = Retire /\ t2 = None /\ m2 = FALSE)
@@ -157,7 +169,7 @@ ImplChange ==
         /\ exc' = e2
         /\ world' = w2
         /\ by' = "impl"
-        \* verified는 규칙의 판정을 쓰지 않고 사실에서 직접 구한다.
+        \* verified is derived directly from the facts, without using the verdict of the rules.
         /\ verified' =
               IF a2 = applied THEN verified
               ELSE IF a2 = None THEN None
@@ -167,7 +179,8 @@ ImplChange ==
               ELSE "unverified"
         /\ retired' = (retired \/ (target = Retire /\ applied # None /\ a2 = None))
 
-\* 저장소 밖의 변화: 통과하던 케이스가 깨진다 (외부 의존성, 환경)
+\* A change outside the repository: a case that was passing breaks (external dependency,
+\* environment)
 Break ==
     \E c \in AllCases :
         /\ world[c] = "pass"
@@ -175,7 +188,7 @@ Break ==
         /\ by' = "env"
         /\ UNCHANGED <<applied, target, mark, exc, verified, retired>>
 
-\* 저장소 밖의 변화: 깨졌던 케이스가 저절로 돌아온다
+\* A change outside the repository: a broken case recovers by itself
 Recover ==
     \E c \in AllCases \ NoPass :
         /\ world[c] = "fail"
@@ -183,7 +196,7 @@ Recover ==
         /\ by' = "env"
         /\ UNCHANGED <<applied, target, mark, exc, verified, retired>>
 
-\* 시간이 지나 예외의 기한이 끝난다
+\* Time passes and an exception expires
 Expire ==
     \E c \in AllCases :
         /\ exc[c] = "ok"
@@ -196,7 +209,7 @@ Next == SpecChange \/ ImplChange \/ Break \/ Recover \/ Expire
 Spec == Init /\ [][Next]_vars
 
 (***************************************************************************)
-(* 확인하는 성질                                                            *)
+(* Properties to check                                                     *)
 (***************************************************************************)
 TypeOK ==
     /\ applied \in Hashes \cup {None}
@@ -208,54 +221,57 @@ TypeOK ==
     /\ verified \in Hashes \cup {None, "unverified"}
     /\ retired \in BOOLEAN
 
-\* F 파일의 전환 표시와 전환 목록이 서로 맞는다.
+\* The pending marker in the F file and the pending list match.
 PlaceholderMatches == PlaceholderOk(applied, target, mark)
 
-\* 목표는 적용된 계약과 다르다.
+\* A target differs from the applied contract.
 TargetDiffers == TargetDiffersOk(applied, target)
 
-\* 종료한 식별자는 다시 쓰이지 않는다.
+\* A retired ID is not used again.
 RetiredStaysGone == retired => (applied = None /\ target = None)
 
-\* 변경 요청이 머지된 직후의 예외는 기한 안이다.
+\* Right after a change request is merged, the exceptions are within their expiry dates.
 ExceptionsInDate == AfterMerge => \A c \in Excepted(exc) : exc[c] = "ok"
 
-\* 핵심 약속: 변경 요청이 머지된 직후에는, 검증된 계약의 모든 케이스가 돌려져
-\* 통과했거나, 실제로 깨져 있고 유효한 예외로 기록돼 있다.
+\* Core promise: right after a change request is merged, every case of the verified contract has
+\* been run and has either passed, or is really broken and recorded with a valid exception.
 Guarded ==
     AfterMerge /\ verified \in Hashes
         => \A c \in CasesOf(verified) :
               world[c] = "pass" \/ (exc[c] = "ok" /\ world[c] = "fail")
 
-\* 적용된 계약은 그 케이스가 통과하는 것을 확인받고 적용된 것이다.
+\* An applied contract was applied after its cases were confirmed to pass.
 AppliedIsVerified == applied # None => verified = applied
 
-\* 변경 요청이 머지된 직후의 예외는 실제로 깨져 있다.
+\* Right after a change request is merged, the cases on the exception list are really broken.
 ExceptionsFail == AfterMerge => \A c \in Excepted(exc) : world[c] = "fail"
 
-\* 예외는 적용된 계약의 케이스만 가리킨다.
+\* An exception points only to cases of the applied contract.
 ExcRefsApplied == Excepted(exc) \subseteq Required(applied)
 
-\* 구현 변경이 새 계약을 F 파일에 넣을 때, 그것은 승인된 목표를 그대로 옮긴 것이다.
+\* When an implementation change puts a new contract into the F file, it is the approved target
+\* moved as it is.
 PromotionMovesTarget ==
     [][(by' = "impl" /\ applied' # applied /\ applied' # None)
           => applied' = target]_vars
 
-\* 구현 변경이 F 파일의 계약을 바꾸는 길은 승격과 종료 정리뿐이다.
+\* The only ways for an implementation change to change the contract in the F file are promotion and
+\* retirement cleanup.
 AppliedOnlyByPromotion ==
     [][(by' = "impl" /\ applied' # applied)
           => (target # None /\ target' = None)]_vars
 
-\* 목표는 스펙 변경으로만 생기고 바뀐다.
+\* A target is created and changed only by a spec change.
 TargetOnlyBySpec ==
     [][(target' # target /\ target' \in Hashes) => by' = "spec"]_vars
 
-\* 구현 변경에서 목표가 사라지는 것은 승격될 때뿐이다.
+\* In an implementation change, a target disappears only when it is promoted.
 TargetLeavesByPromotion ==
     [][(by' = "impl" /\ target \in Hashes /\ target' = None)
           => applied' = target]_vars
 
-\* 종료 요청은 스펙 변경으로만 생기고, 구현 변경에서는 종료 정리로만 사라진다.
+\* A retirement request is created only by a spec change, and in an implementation change it
+\* disappears only through retirement cleanup.
 RetireOnlyBySpec ==
     [][/\ (target' = Retire /\ target # Retire) => by' = "spec"
        /\ (by' = "impl" /\ target = Retire /\ target' # Retire)

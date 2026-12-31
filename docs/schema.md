@@ -1,21 +1,21 @@
-# Cycles 스키마
+# The Cycles Schema
 
-상태: 초안. [프로토콜](protocol.md)이 정한 규칙을 파일 형식과 검사 규칙으로 옮긴 문서다.
+Status: draft. This document turns the rules set by the [protocol](protocol.md) into file formats and check rules.
 
-| 파일        | 형식                      | 역할                                                    | 장                       |
-| ----------- | ------------------------- | ------------------------------------------------------- | ------------------------ |
-| 저장소 설정 | YAML                      | 경로와 실행기                                           | [1](#1-저장소-설정-파일) |
-| F 파일      | YAML, 파일마다 F 1개 이상 | 기능 계약                                               | [2](#2-f-파일)           |
-| 전환 목록   | YAML                      | 승인됐지만 아직 구현되지 않은 목표와, 종료할 F의 식별자 | [5](#5-전환-목록)        |
-| 예외 목록   | YAML                      | 승인받아 깨진 채로 둔 필수 케이스                       | [6](#6-예외-목록)        |
+| File                     | Format                      | Role                                                                               | Section                               |
+| ------------------------ | --------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------- |
+| Repository configuration | YAML                        | Paths and runners                                                                  | [1](#1-repository-configuration-file) |
+| F files                  | YAML, 1 or more Fs per file | Feature contracts                                                                  | [2](#2-f-files)                       |
+| Pending list             | YAML                        | Targets that are approved but not yet implemented, and the IDs of the Fs to retire | [5](#5-the-pending-list)              |
+| Exception list           | YAML                        | Required cases that are left broken with approval                                  | [6](#6-the-exception-list)            |
 
-도구가 하는 일은 F를 읽고 F에 묶인 테스트를 돌리는 것이다. 지금 체크아웃된 내용 하나만 보고, 브랜치를 비교하지 않는다. 두 시점을 비교해야 알 수 있는 규칙은 리뷰가 지킨다 ([7.3](#73-리뷰가-지키는-규칙)).
+What the tool does is read the Fs and run the tests bound to them. It looks only at the content that is checked out now and does not compare branches. Rules that need a comparison of two points in time are upheld by review ([7.3](#73-rules-that-review-upholds)).
 
-스키마는 JSON Schema(2020-12)로 적었다. 도구는 YAML 파일을 JSON 값으로 읽어 스키마로 검사한다. 이 문서의 예시는 모두 스키마 검증을 통과한 것이다.
+The schemas are written in JSON Schema (2020-12). The tool reads the YAML files as JSON values and checks them against the schemas. All examples in this document have passed schema validation.
 
-## 1. 저장소 설정 파일
+## 1. Repository configuration file
 
-저장소 루트의 `cycles.yaml`에 둔다. 파일이 없으면 기본값을 쓴다.
+It is `cycles.yaml` in the repository root. If the file does not exist, the defaults are used.
 
 <!-- example:config -->
 
@@ -37,28 +37,28 @@ runners:
 exception_max_days: 14
 ```
 
-| 키                      | 필수   | 기본값                 | 뜻                                                                                                                                                                                    |
-| ----------------------- | ------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`               | 예     |                        | 설정 형식의 버전. 지금은 1                                                                                                                                                            |
-| `paths.features`        | 아니오 | `spec/features`        | F 파일을 두는 디렉터리. 하위 디렉터리까지 읽는다. 디렉터리가 없으면 판정하지 않는다. 비어 있으면 F 0개다. Git은 빈 디렉터리를 담지 않으므로 F가 없을 때는 `.gitkeep` 같은 파일을 둔다 |
-| `paths.pending`         | 아니오 | `spec/pending.yaml`    | 전환 목록 파일. 파일이 없으면 빈 목록으로 본다                                                                                                                                        |
-| `paths.exceptions`      | 아니오 | `spec/exceptions.yaml` | 예외 목록 파일. 파일이 없으면 빈 목록으로 본다                                                                                                                                        |
-| `runners.<이름>.run`    | 예     |                        | 실행할 명령. `{cases}` 자리에 케이스 이름이 들어간다                                                                                                                                  |
-| `runners.<이름>.join`   | 아니오 | 스페이스 1개           | 케이스 이름 사이에 넣는 구분자. 러너의 필터 문법에 맞춘다                                                                                                                             |
-| `runners.<이름>.files`  | 아니오 | 없음                   | 이 실행기의 테스트가 든 파일의 경로 패턴(glob) 목록. 저장소 루트 기준. 있으면 케이스가 그 파일에 있는지 확인한다 (S9)                                                                 |
-| `runners.<이름>.failed` | 아니오 | 없음                   | 분류기. 실패한 묶음에서 실패한 케이스 이름을 한 줄에 하나씩 찍는 명령 ([4장](#4-실행기))                                                                                              |
-| `exception_max_days`    | 아니오 | 없음                   | 예외 기한의 상한. 검사하는 날로부터 센 일수. 3650 이하                                                                                                                                |
+| Key                     | Required | Default                | Meaning                                                                                                                                                                                                                                                        |
+| ----------------------- | -------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`               | Yes      |                        | Version of the configuration format. Currently 1                                                                                                                                                                                                               |
+| `paths.features`        | No       | `spec/features`        | Directory that holds the F files. Subdirectories are read too. If the directory does not exist, the tool gives no verdict. If it is empty, there are 0 Fs. Git does not store empty directories, so keep a file such as `.gitkeep` there while there are no Fs |
+| `paths.pending`         | No       | `spec/pending.yaml`    | The pending list file. If the file does not exist, the list counts as empty                                                                                                                                                                                    |
+| `paths.exceptions`      | No       | `spec/exceptions.yaml` | The exception list file. If the file does not exist, the list counts as empty                                                                                                                                                                                  |
+| `runners.<name>.run`    | Yes      |                        | The command to run. The case names go in place of `{cases}`                                                                                                                                                                                                    |
+| `runners.<name>.join`   | No       | 1 space                | The separator between case names. Set it to suit the filter syntax of the test framework                                                                                                                                                                       |
+| `runners.<name>.files`  | No       | None                   | List of path patterns (globs) of the files that contain this runner's tests, relative to the repository root. If present, the tool checks that the cases are in those files (S9)                                                                               |
+| `runners.<name>.failed` | No       | None                   | The classifier. A command that prints the names of the failed cases of a failed group, one per line ([section 4](#4-runners))                                                                                                                                  |
+| `exception_max_days`    | No       | None                   | Upper limit for the expiry date of an exception, in days counted from the day of the check. At most 3650                                                                                                                                                       |
 
-- 실행기에는 기본값이 없다. 통과해야 하는 케이스가 가리키는 실행기는 모두 여기에 있어야 한다. 전환 목록의 목표에 적힌 케이스의 실행기는 승격할 때까지 없어도 된다. 설정은 스펙 변경에 넣을 수 없기 때문이다.
-- 설정 파일이 형식에 맞지 않으면 도구는 판정하지 않고 종료 코드 2로 끝난다.
-- RFC, 티켓, 승인자에 관한 항목은 없다. 누가 무엇을 승인하는지는 코드 호스팅의 보호 규칙처럼 저장소가 쓰는 수단으로 정한다.
+- Runners have no defaults. Every runner that a case that must pass refers to has to be here. The runner of a case written in a target on the pending list may be missing until promotion, because the configuration cannot go into a spec change.
+- If the configuration file is not well formed, the tool gives no verdict and ends with exit code 2.
+- There are no entries for RFCs, tickets or approvers. Who approves what is set by means that the repository already uses, such as the protection rules of the code host.
 
 <!-- schema:config -->
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cycles 저장소 설정",
+  "title": "Cycles repository configuration",
   "type": "object",
   "additionalProperties": false,
   "required": ["version"],
@@ -96,93 +96,93 @@ exception_max_days: 14
 }
 ```
 
-## 2. F 파일
+## 2. F files
 
-`paths.features` 아래의 `*.yaml` 파일을 하위 디렉터리까지 모두 읽는다. 파일 하나는 F의 목록이고, F를 1개 이상 담는다.
+All `*.yaml` files under `paths.features` are read, including those in subdirectories. A file is a list of Fs and holds 1 or more.
 
-F 파일의 F는 지금 코드가 지키는 계약이다. 승인됐지만 아직 구현되지 않은 계약은 전환 목록에 있다 ([5장](#5-전환-목록)). 새 F는 구현될 때까지 F 파일에 `id`와 `pending: true`만 적어 둔다.
+An F in an F file is a contract that the code keeps now. Contracts that are approved but not yet implemented are in the pending list ([section 5](#5-the-pending-list)). Until it is implemented, a new F has only its `id` and `pending: true` in the F file.
 
-F를 파일에 어떻게 나눠 담는지는 저장소가 정한다. F마다 파일을 따로 둬도 되고, 레이어나 영역별로 묶어도 된다. 파일 이름에도 규칙이 없다. 계약이 같은지는 내용으로 비교하므로, F를 다른 파일로 옮기거나 파일을 합치고 나눠도 계약이 바뀐 것으로 보지 않는다.
+The repository decides how Fs are divided among files. Each F may have its own file, or Fs may be grouped by layer or area. There are no rules for file names either. Whether contracts are the same is compared by content, so moving an F to another file, or merging and splitting files, does not count as a change of contract.
 
 <!-- example:feature -->
 
 ```yaml
 - id: F-ORDER-001
-  title: 같은 재시도 키의 주문은 한 번만 만든다
+  title: Orders with the same retry key are created only once
   rfc: [14, 21]
   scope: [order, payment]
   description: >-
-    같은 재시도 키로 들어온 주문 요청은 주문과 결제를 한 번씩만 만든다.
+    Order requests that carry the same retry key create one order and one payment.
   expectations:
-    - input: 같은 재시도 키로 주문 요청을 2번 보낸다
-      output: 주문 1건, 결제 1건. 두 번째 응답은 첫 번째와 같다
+    - input: Send an order request 2 times with the same retry key
+      output: 1 order, 1 payment. The second response is the same as the first
       case: test_retry_creates_one_order
       runner: unit
-    - input: 보존 기간이 지난 재시도 키로 요청한다
-      output: 새 주문으로 처리한다
+    - input: Send a request with a retry key that is past its retention period
+      output: Handled as a new order
       case: test_expired_key_creates_new_order
       runner: unit
   examples: []
   notes: ""
 - id: F-ORDER-002
-  title: 취소된 주문은 다시 결제하지 않는다
+  title: A cancelled order is not charged again
   rfc: [21]
-  description: 취소된 주문에 결제 요청이 오면 결제를 만들지 않는다.
+  description: When a payment is requested for a cancelled order, no payment is created.
   expectations:
-    - input: 취소된 주문에 결제를 요청한다
-      output: 결제를 만들지 않고 취소된 주문이라고 알린다
+    - input: Request a payment for a cancelled order
+      output: No payment is created, and the response says that the order is cancelled
       case: test_cancelled_order_rejects_payment
       runner: unit
 ```
 
-### 2.1 필드와 바꿀 수 있는 변경
+### 2.1 Fields and which changes may touch them
 
-필드는 세 부류다.
+The fields fall into three groups.
 
-| 부류      | 필드                                                             | 해시에 포함 | 바꿀 수 있는 변경                                            |
-| --------- | ---------------------------------------------------------------- | ----------- | ------------------------------------------------------------ |
-| 계약 필드 | `description`, `expectations`, `scope`                           | 예          | 목표는 스펙 변경. F 파일의 계약은 승격                       |
-| 식별 필드 | `id`, `title`, `rfc`                                             | 아니오      | `id`는 바꾸지 않는다. `title`과 `rfc`는 스펙 변경, 구현 변경 |
-| 자유 필드 | `examples`, `notes`, `links`, `related`, `expectations[].runner` | 아니오      | 스펙 변경, 구현 변경                                         |
+| Group           | Fields                                                           | In the hash | Changes that may touch them                                               |
+| --------------- | ---------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------- |
+| Contract fields | `description`, `expectations`, `scope`                           | Yes         | For a target, a spec change. For a contract in an F file, promotion       |
+| Identity fields | `id`, `title`, `rfc`                                             | No          | `id` never changes. `title` and `rfc`: spec change, implementation change |
+| Free fields     | `examples`, `notes`, `links`, `related`, `expectations[].runner` | No          | Spec change, implementation change                                        |
 
-| 필드                    | 필수   | 뜻                                                                                                                                                                                                                                  |
-| ----------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | 예     | 식별자. `F-<영역>-<번호>`. 영역은 대문자와 숫자, 번호는 3자리 이상. 한번 정하면 바꾸지 않는다. 종료한 식별자는 다시 쓰지 않는다                                                                                                     |
-| `pending`               | 아니오 | 전환 목록에 이 식별자의 목표나 종료 요청이 있다는 표시. 값은 `true`뿐이다. 전환 목록에 없는 F에는 적지 않는다 ([5장](#5-전환-목록))                                                                                                 |
-| `title`                 | 예     | 한 줄 제목                                                                                                                                                                                                                          |
-| `rfc`                   | 예     | 근거 RFC의 번호. 이 F를 만들거나 바꾼 RFC를 모두 적는다                                                                                                                                                                             |
-| `scope`                 | 아니오 | 이 F에 책임이 있는 범위의 이름. 책임 범위가 바뀌면 계약이 바뀐 것으로 본다. 이름이 무엇을 가리키는지는 저장소가 정한다. 모듈이나 앱의 이름일 수도 있고 저장소 루트 기준 경로일 수도 있다. 도구는 이름을 읽지 않고 F 해시에만 넣는다 |
-| `description`           | 예     | 계속 지킬 동작의 설명                                                                                                                                                                                                               |
-| `expectations`          | 예     | 예상 입력과 출력의 목록. 1개 이상                                                                                                                                                                                                   |
-| `expectations[].input`  | 예     | 예상 입력이나 상황                                                                                                                                                                                                                  |
-| `expectations[].output` | 예     | 그때 관찰되는 결과                                                                                                                                                                                                                  |
-| `expectations[].case`   | 예     | 이 예상을 검증하는 필수 케이스의 이름                                                                                                                                                                                               |
-| `expectations[].runner` | 예     | 이 케이스를 돌리는 실행기의 이름. 설정의 `runners`에 있어야 한다                                                                                                                                                                    |
-| `examples`              | 아니오 | 사용 예시                                                                                                                                                                                                                           |
-| `notes`                 | 아니오 | 구현 설명이나 참고                                                                                                                                                                                                                  |
-| `links`                 | 아니오 | 참고 링크                                                                                                                                                                                                                           |
-| `related`               | 아니오 | 연관된 F의 식별자 목록. 이 F를 바꿀 때 함께 봐야 하는 F를 적는다. 방향은 한쪽이다. 자기 자신과 같은 식별자의 반복은 적지 않는다                                                                                                     |
+| Field                   | Required | Meaning                                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | Yes      | The ID. `F-<area>-<number>`. The area is uppercase letters and digits, the number has at least 3 digits. Once chosen, it never changes. The ID of a retired F is not used again                                                                                                                                                   |
+| `pending`               | No       | Marks that the pending list has a target or a retirement request for this ID. The only value is `true`. It is not written on an F that is not on the pending list ([section 5](#5-the-pending-list))                                                                                                                              |
+| `title`                 | Yes      | A one-line title                                                                                                                                                                                                                                                                                                                  |
+| `rfc`                   | Yes      | The numbers of the RFCs it is based on. Lists every RFC that created or changed this F                                                                                                                                                                                                                                            |
+| `scope`                 | No       | Names of the areas responsible for this F. If the area of responsibility changes, that counts as a change of contract. The repository decides what the names refer to. They may be names of modules or apps, or paths relative to the repository root. The tool does not interpret the names and only includes them in the F hash |
+| `description`           | Yes      | Describes the behavior that will be kept                                                                                                                                                                                                                                                                                          |
+| `expectations`          | Yes      | List of expected inputs and outputs. 1 or more                                                                                                                                                                                                                                                                                    |
+| `expectations[].input`  | Yes      | The expected input or situation                                                                                                                                                                                                                                                                                                   |
+| `expectations[].output` | Yes      | The result observed then                                                                                                                                                                                                                                                                                                          |
+| `expectations[].case`   | Yes      | The name of the required case that verifies this expectation                                                                                                                                                                                                                                                                      |
+| `expectations[].runner` | Yes      | The name of the runner that runs this case. It must be in `runners` in the configuration                                                                                                                                                                                                                                          |
+| `examples`              | No       | Usage examples                                                                                                                                                                                                                                                                                                                    |
+| `notes`                 | No       | Implementation notes or remarks                                                                                                                                                                                                                                                                                                   |
+| `links`                 | No       | Reference links                                                                                                                                                                                                                                                                                                                   |
+| `related`               | No       | List of the IDs of related Fs. Names the Fs to look at when this F changes. It points in one direction. The F itself and repeated IDs are not listed                                                                                                                                                                              |
 
-`runner`는 `expectations` 안에 있지만 계약이 아니다. 테스트 도구를 바꾸는 것은 지킬 동작이 바뀐 것이 아니므로 F 해시에 넣지 않는다.
+`runner` is inside `expectations` but is not part of the contract. Switching test tools does not change the behavior to keep, so it is not included in the F hash.
 
-`title`을 계약 필드에 넣지 않은 이유는 문구를 다듬을 때마다 갭이 생기지 않게 하려는 것이다. 동작의 뜻은 `description`과 `expectations`에 담긴다. `scope`는 계약 필드다. 책임지는 모듈이 늘거나 줄면 그 모듈에서 할 일이 생기므로 갭으로 드러나야 한다.
+`title` is not a contract field so that polishing its wording does not open a gap every time. The meaning of the behavior is held in `description` and `expectations`. `scope` is a contract field. When the responsible modules grow or shrink, there is work to do in those modules, so it has to show up as a gap.
 
-### 2.2 케이스 이름
+### 2.2 Case names
 
-- 케이스 이름은 저장소 전체에서 케이스 하나를 가리킨다. 도구는 이 이름을 실행기의 명령에 넣어 테스트를 고른다.
-- 케이스 하나는 F 하나에만 속한다. 다른 F가 같은 이름을 쓸 수 없다. 지금의 F 파일에서 한 번, 전환 목록을 모두 적용한 뒤의 모습에서 한 번 본다 (S4).
-- 한 F 안에서도 같은 이름을 두 번 쓰지 않는다. 예상 입출력마다 케이스가 따로 있어야 한다 (S3).
-- 케이스 이름은 계약 필드다. 이름을 바꾸려면 스펙 변경과 승격을 거친다.
-- 케이스의 소유를 다른 F로 옮기려면 내주는 F와 받는 F의 목표를 함께 올리고, 한 구현 변경에서 함께 승격한다 ([7.3](#73-리뷰가-지키는-규칙)).
-- 테스트 정의의 이름이 실제로 겹치지 않게 하는 것은 프로젝트의 책임이다. 이름이 테스트 파일에 있는지는 실행기에 `files`를 적으면 도구가 확인한다 ([4장](#4-실행기)).
-- 쓸 수 있는 문자는 영문자, 숫자, `_`, `.`, `:`, `/`, `-`다.
+- A case name refers to one case in the whole repository. The tool puts this name into the runner's command to select the test.
+- A case belongs to exactly one F. Another F cannot use the same name. This is checked once in the current F files, and once in the state after the whole pending list has been applied (S4).
+- The same name is not used twice within one F either. Every expected input and output needs its own case (S3).
+- The case name is a contract field. Changing the name goes through a spec change and promotion.
+- To move ownership of a case to another F, add targets for the F that gives it up and the F that receives it together, and promote them together in one implementation change ([7.3](#73-rules-that-review-upholds)).
+- Making sure that the names in the test definitions really are unique is the project's responsibility. If the runner states `files`, the tool checks that the name is in a test file ([section 4](#4-runners)).
+- The allowed characters are ASCII letters, digits, `_`, `.`, `:`, `/` and `-`.
 
 <!-- schema:feature -->
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cycles F 파일",
+  "title": "Cycles F file",
   "type": "array",
   "minItems": 1,
   "items": {
@@ -258,42 +258,52 @@ F를 파일에 어떻게 나눠 담는지는 저장소가 정한다. F마다 파
 }
 ```
 
-## 3. F 해시
+## 3. The F hash
 
-F 해시는 계약 필드의 내용에서 계산한다. 저장소의 파일에는 저장하지 않는다. 도구가 두 F의 계약이 같은지 비교할 때, 그리고 사람이 RFC와 티켓에서 F의 리비전을 가리킬 때 쓴다.
+The F hash is computed from the content of the contract fields. It is not stored in any file of the repository. The tool uses it to compare whether the contracts of two Fs are the same, and people use it to point to a revision of an F from an RFC or a ticket.
 
-다음 순서로 계산한다.
+It is computed in this order.
 
-1. `description`, `expectations`, `scope`만 뽑는다. `expectations`의 각 항목에서는 `input`, `output`, `case`만 쓴다. `scope`가 없으면 빈 목록으로 본다.
-2. 문자열을 정규화한다. 필드에 따라 방식이 다르다.
-   - `description`과 `scope`의 각 이름은 서술문으로 다룬다. 유니코드 NFC로 맞추고, 스페이스·탭·줄바꿈(U+0020, U+0009, U+000A, U+000D)이 이어진 곳을 스페이스 1개로 바꾸고, 앞뒤의 스페이스를 지운다. 그 밖의 공백 문자는 글자로 본다. 공백의 범위는 언어마다 달라서, 이 넷으로 못 박아야 어느 언어로 구현해도 같은 해시가 나온다.
-   - `input`과 `output`은 글자 그대로 다룬다. 유니코드 NFC로 맞추고 줄바꿈을 `\n`으로 통일한다. 공백과 줄바꿈은 맨 끝의 것까지 보존한다.
-3. `expectations`를 `case`의 코드 포인트 순서로 정렬한다. `scope`는 겹치는 이름을 없애고 코드 포인트 순서로 정렬한다.
-4. JSON으로 직렬화한다. 키는 정렬하고, 구분자 뒤에 공백을 넣지 않고, 비ASCII 문자를 이스케이프하지 않고, UTF-8로 인코딩한다.
-5. SHA-256을 계산해 `c1:sha256:<16진수 64자>`로 적는다. `c1`은 이 정규화 규칙의 버전이다.
+1. Take only `description`, `expectations` and `scope`. From each entry of `expectations`, use only `input`, `output` and `case`. A missing `scope` counts as an empty list.
+2. Normalize the strings. The method depends on the field.
+   - `description` and each name in `scope` are treated as prose. Convert to Unicode NFC, replace each run of spaces, tabs and line breaks (U+0020, U+0009, U+000A, U+000D) with 1 space, and remove leading and trailing spaces. Any other whitespace character counts as a letter. What counts as whitespace differs between languages, so fixing it to these four gives the same hash in every language of implementation.
+   - `input` and `output` are treated literally. Convert to Unicode NFC and unify line breaks to `\n`. Spaces and line breaks are preserved, including those at the very end.
+3. Sort `expectations` by the code point order of `case`. In `scope`, remove duplicate names and sort by code point order.
+4. Serialize to JSON. Sort the keys, put no space after separators, do not escape non-ASCII characters, and encode as UTF-8.
+5. Compute SHA-256 and write it as `c1:sha256:<64 hexadecimal digits>`. `c1` is the version of these normalization rules.
 
-`input`과 `output`을 글자 그대로 두는 이유는 출력의 공백이 계약의 일부일 수 있어서다. `"A  B"`와 `"A B"`는 포매터나 직렬화기의 계약에서 다른 동작이다. YAML의 줄 접기(`>-`)는 파서가 처리하므로, 파일에서 줄을 다시 나눠도 문자열은 같다. YAML의 `|`와 `>`는 문자열 끝에 줄바꿈을 붙이고 `|-`와 `>-`는 붙이지 않는다. 이 차이는 해시를 바꾼다.
+`input` and `output` stay literal because the whitespace of an output can be part of the contract. In the contract of a formatter or a serializer, `"A  B"` and `"A B"` are different behavior. YAML line folding (`>-`) is handled by the parser, so breaking lines differently in the file gives the same string. YAML's `|` and `>` add a line break at the end of the string, and `|-` and `>-` do not. That difference changes the hash.
 
-NFC와 줄바꿈 형식의 통일은 같은 글자를 다르게 저장한 것을 맞추는 일이다. 이 둘만 다른 두 문자열은 같은 계약으로 본다.
+NFC and unified line breaks reconcile different ways of storing the same characters. Two strings that differ only in these two respects count as the same contract.
 
-"계약 필드는 스펙 변경에서만 바꾼다"는 제한은 정규화한 내용에 적용한다. 그래서 아래 수정은 계약이 바뀐 것으로 보지 않고, 구현 변경에서도 할 수 있다.
+The restriction "contract fields change only in a spec change" applies to the normalized content. So the following edits do not count as a change of contract and may also be made in an implementation change.
 
-- 키의 순서, 들여쓰기, YAML의 문자열 표기 방식
-- `expectations` 항목의 순서, `scope` 이름의 순서
-- `description` 안의 줄바꿈 위치와 연속된 공백
-- 식별 필드와 자유 필드
+- The order of keys, the indentation, the YAML notation of strings
+- The order of entries in `expectations`, the order of names in `scope`
+- The position of line breaks and consecutive whitespace in `description`
+- Identity fields and free fields
 
-아래 수정은 계약이 바뀐 것으로 본다.
+The following edits count as a change of contract.
 
-- `description`의 글자 변경. 오타 수정과 문장부호 변경도 포함한다
-- `input`, `output`의 변경. NFC와 줄바꿈 형식의 차이만 빼고 모두 해당한다. 공백 하나, 끝의 줄바꿈 하나도 포함한다
-- `expectations` 항목의 추가와 삭제
-- `case` 이름의 변경
-- `scope` 이름의 추가, 삭제, 변경
+- Changing any character of `description`, including typo fixes and changes of punctuation
+- Changing `input` or `output`. Everything counts except differences in NFC and in the form of line breaks, down to a single space or a single line break at the end
+- Adding or deleting entries of `expectations`
+- Changing the name of a `case`
+- Adding, deleting or changing names in `scope`
 
-참조 구현은 이 저장소에 없다. 구현할 때는 위의 5단계를 따르고 아래의 검증용 값으로 확인한다.
+The reference implementation is not in this repository. When you implement the hash, follow the 5 steps above and check the result against the test vectors below.
 
-검증용 값이다. [2장](#2-f-파일) 예시의 `F-ORDER-001`을 4단계까지 처리한 문자열과 그 해시다. 구현은 이 값을 재현해야 한다.
+These are the test vectors. The first is the string that results from taking `F-ORDER-001` in the example of [section 2](#2-f-files) through step 4, and its hash. An implementation must reproduce this value.
+
+```
+{"description":"Order requests that carry the same retry key create one order and one payment.","expectations":[{"case":"test_expired_key_creates_new_order","input":"Send a request with a retry key that is past its retention period","output":"Handled as a new order"},{"case":"test_retry_creates_one_order","input":"Send an order request 2 times with the same retry key","output":"1 order, 1 payment. The second response is the same as the first"}],"scope":["order","payment"]}
+```
+
+```
+c1:sha256:391f7f442511f024e9b2307078a4d71f5c5d67ed900fde149f5fc06d45e8013a
+```
+
+The second is the same F with its contract fields in Korean. It fails if an implementation escapes non-ASCII characters or does not encode as UTF-8.
 
 ```
 {"description":"같은 재시도 키로 들어온 주문 요청은 주문과 결제를 한 번씩만 만든다.","expectations":[{"case":"test_expired_key_creates_new_order","input":"보존 기간이 지난 재시도 키로 요청한다","output":"새 주문으로 처리한다"},{"case":"test_retry_creates_one_order","input":"같은 재시도 키로 주문 요청을 2번 보낸다","output":"주문 1건, 결제 1건. 두 번째 응답은 첫 번째와 같다"}],"scope":["order","payment"]}
@@ -303,86 +313,86 @@ NFC와 줄바꿈 형식의 통일은 같은 글자를 다르게 저장한 것을
 c1:sha256:0a21493608b3e2ddd401ec0a62558fc6e1426f7d3842e4844a2ff913116852f0
 ```
 
-해시를 저장소에 저장하지 않으므로, 정규화 규칙을 바꿔도 옮겨 적을 기록이 없다. 도구는 늘 같은 규칙으로 계산한 두 값을 비교한다. 버전 표시(`c1`)는 RFC나 티켓에 적어 둔 옛 해시가 어느 규칙으로 계산한 것인지 사람이 알아보게 하려는 것이다.
+Because hashes are not stored in the repository, there are no records to rewrite when the normalization rules change. The tool always compares two values computed by the same rules. The version mark (`c1`) lets a person see by which rules an old hash in an RFC or a ticket was computed.
 
-## 4. 실행기
+## 4. Runners
 
-실행기는 케이스 이름을 받아 그 테스트를 돌리는 명령이다. 설정의 `runners`에 이름을 붙여 적고, F의 기대가 그 이름을 가리킨다. 도구는 러너의 종류를 모른다. 명령을 부르고 종료 코드만 본다.
+A runner is a command that takes case names and runs those tests. It is written with a name under `runners` in the configuration, and the expectations of an F refer to that name. The tool does not know which test framework is behind it. It calls the command and looks only at the exit code.
 
-| 종료 코드 | 뜻                                                                               |
-| --------- | -------------------------------------------------------------------------------- |
-| 0         | 넘겨받은 케이스가 모두 통과했다                                                  |
-| 126, 127  | 명령을 시작하지 못했다. 도구는 판정하지 않고 2로 끝난다. 신호로 끝난 경우도 같다 |
-| 그 밖     | 넘겨받은 케이스 가운데 실패한 것이 있다                                          |
+| Exit code | Meaning                                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 0         | All cases passed to it have passed                                                                                                   |
+| 126, 127  | The command could not be started. The tool gives no verdict and ends with 2. The same applies when the command was ended by a signal |
+| Any other | At least one of the cases passed to it has failed                                                                                    |
 
-도구는 다음 순서로 돌린다.
+The tool runs the cases in this order.
 
-1. 통과해야 하는 케이스([7.1](#71-f의-상태))를 실행기별로 모은다.
-2. 실행기마다 명령을 한 번 부른다. `{cases}` 자리에 케이스 이름을 `join`으로 이어 넣는다.
-3. 명령이 0으로 끝나면 그 실행기의 케이스는 모두 통과다.
-4. 0이 아니면 어느 케이스가 실패했는지 찾는다. 실행기에 분류기(`failed`)가 있으면 분류기를 부르고, 그 답을 쓸 수 있으면 찍힌 케이스는 실패, 나머지는 통과로 본다. 분류기가 없거나 답을 쓸 수 없으면 그 실행기의 케이스를 하나씩 다시 돌린다.
-5. 예외에 오른 케이스는 처음부터 하나씩 따로 돌린다. 실패할 것으로 보는 케이스라서 묶음에 넣지 않는다.
+1. It groups the cases that must pass ([7.1](#71-states-of-an-f)) by runner.
+2. It calls the command once for each runner. In place of `{cases}` go the case names, joined with `join`.
+3. If the command ends with 0, all cases of that runner have passed.
+4. If it does not end with 0, the tool finds out which cases failed. If the runner has a classifier (`failed`), the tool calls it, and if the answer is usable, the printed cases have failed and the rest have passed. If there is no classifier or the answer is not usable, the cases of that runner are run again one at a time.
+5. Cases on the exception list are run separately, one at a time, from the start. They are expected to fail, so they are not put into a group.
 
-`cycles test --each`는 2단계에서 묶지 않고 처음부터 케이스마다 명령을 따로 부른다. 이때는 분류기를 부르지 않는다.
+`cycles test --each` does not group in step 2 and calls the command separately for each case from the start. The classifier is not called then.
 
-분류기는 러너의 결과를 읽어 실패한 케이스 이름을 표준 출력에 한 줄에 하나씩 찍는 명령이다. 러너의 결과 형식을 아는 것은 분류기이고, 도구는 이름만 읽는다.
+The classifier is a command that reads the results of the test framework and prints the names of the failed cases to standard output, one per line. The classifier is what knows the result format of the test framework. The tool reads only the names.
 
-- 도구는 분류기를 저장소 루트에서 셸로 부르고, 묶음의 케이스 이름을 환경 변수 `CYCLES_CASES`에 줄바꿈으로 이어 넘긴다.
-- 답을 쓸 수 있는 조건은 3가지다. 분류기가 0으로 끝난다. 이름이 1개 이상이다. 모든 이름이 그 묶음의 케이스다. 줄 앞뒤의 공백과 빈 줄은 버린다.
-- 분류기는 이번 실행의 결과만 읽어야 한다. 옛 실행이 남긴 파일을 읽으면 틀린 케이스를 짚는다. 실행기의 명령이 시작할 때 그 파일을 지우게 한다.
-- 분류기가 실패를 덜 찍으면 나머지는 통과로 처리된다. 실행기의 종료 코드를 믿는 만큼만 믿을 수 있다.
+- The tool calls the classifier through the shell in the repository root and passes the case names of the group, joined with line breaks, in the environment variable `CYCLES_CASES`.
+- An answer is usable only if all 3 of these conditions hold: the classifier ends with 0, there is at least 1 name, and every name is a case of that group. Whitespace around lines and empty lines are discarded.
+- The classifier must read only the results of this run. If it reads a file left by an earlier run, it names the wrong cases. Have the runner's command delete that file when it starts.
+- If the classifier prints fewer failures than there were, the rest count as passed. It can be trusted only as far as the exit code of the runner.
 
-- 명령은 셸로 실행하고, 저장소 루트에서 돈다. 명령의 출력은 도구가 읽지 않고 표준 오류로 흘려보낸다.
-- 컨테이너를 띄우거나 환경을 준비하는 일은 명령의 몫이다.
-- 묶어 돌릴 때는 어느 테스트에도 걸리지 않은 이름이 드러나지 않는다. 나머지가 통과하면 명령이 0으로 끝나기 때문이다. 하나씩 돌려도, 걸린 테스트가 없을 때 0으로 끝나는 러너에서는 드러나지 않는다. 그래서 실행기에 `files`를 적으면 도구가 케이스 이름이 그 파일 가운데 하나에 글자 그대로 있는지 확인한다 (S9). 이름의 앞뒤가 이름에 쓸 수 있는 문자면 더 긴 이름의 일부로 보고 세지 않는다. 확인하는 것은 통과해야 하는 케이스뿐이다. `files`를 적지 않은 실행기는 확인하지 않는다. `files`에 걸리는 파일이 하나도 없으면 그 실행기의 케이스는 모두 없는 것으로 본다. 패턴은 저장소 안만 가리킬 수 있다. 절대 경로와 `..`은 설정의 형식 오류다.
-- 이 확인은 이름이 파일에 있는지만 본다. 주석에 이름만 있어도 통과한다. 그 이름으로 테스트가 실제로 도는지는 실행기의 명령이 정한다.
-- 도구가 보증하는 것은 "명령이 그렇게 답했다"까지다. 명령이 그 케이스를 실제로 검증하는지는 구현 리뷰가 본다.
+- The command is run through the shell, in the repository root. The tool does not read the output of the command and passes it on to standard error.
+- Starting containers and preparing the environment is up to the command.
+- When cases run as a group, a name that matches no test does not show, because the command ends with 0 if the rest pass. Even when they run one at a time, it does not show with a test framework that ends with 0 when no test matches. So if the runner states `files`, the tool checks that the case name appears literally in one of those files (S9). If the character before or after the name is one that a name may contain, it is taken as part of a longer name and does not count. Only cases that must pass are checked. A runner without `files` is not checked. If no file matches `files`, all cases of that runner count as missing. Patterns can only refer to the inside of the repository. Absolute paths and `..` are format errors in the configuration.
+- This check looks only at whether the name is in a file. A name that appears only in a comment passes. Whether a test really runs under that name is determined by the runner's command.
+- What the tool guarantees goes only as far as "the command answered so". Whether the command really verifies the case is checked in implementation review.
 
-## 5. 전환 목록
+## 5. The pending list
 
-`paths.pending` 파일 하나다. 승인됐지만 아직 구현되지 않은 것을 담는다. 파일이 없거나, 내용이 비었거나, `{}`이면 아무것도 없는 것이다.
+It is a single file, `paths.pending`. It holds what is approved but not yet implemented. If the file does not exist, has no content or is `{}`, there is nothing pending.
 
 <!-- example:pending -->
 
 ```yaml
 features:
   - id: F-ORDER-001
-    title: 같은 재시도 키의 주문은 한 번만 만든다
+    title: Orders with the same retry key are created only once
     rfc: [14, 21, 30]
     scope: [order, payment]
     description: >-
-      같은 재시도 키로 들어온 주문 요청은 주문과 결제를 한 번씩만 만든다.
-      보존 기간이 지난 키는 새 주문으로 처리한다.
+      Order requests that carry the same retry key create one order and one payment.
+      A key that is past its retention period is handled as a new order.
     expectations:
-      - input: 같은 재시도 키로 주문 요청을 2번 보낸다
-        output: 주문 1건, 결제 1건. 두 번째 응답은 첫 번째와 같다
+      - input: Send an order request 2 times with the same retry key
+        output: 1 order, 1 payment. The second response is the same as the first
         case: test_retry_creates_one_order
         runner: unit
-      - input: 보존 기간이 지난 재시도 키로 요청한다
-        output: 새 주문으로 처리한다
+      - input: Send a request with a retry key that is past its retention period
+        output: Handled as a new order
         case: test_expired_key_creates_new_order
         runner: unit
 retire:
   - F-ORDER-002
 ```
 
-| 키         | 필수   | 뜻                                                                                |
-| ---------- | ------ | --------------------------------------------------------------------------------- |
-| `features` | 아니오 | 목표의 목록. 목표는 [2장](#2-f-파일)의 F와 같은 형식이다. `pending`은 적지 않는다 |
-| `retire`   | 아니오 | 종료할 F의 식별자 목록                                                            |
+| Key        | Required | Meaning                                                                                                  |
+| ---------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `features` | No       | List of targets. A target has the same form as an F in [section 2](#2-f-files). `pending` is not written |
+| `retire`   | No       | List of the IDs of the Fs to retire                                                                      |
 
-- F 파일에 같은 식별자의 계약이 있는 목표는 그 계약을 이것으로 바꾸려는 것이다. F 파일에 전환 표시만 있는 목표는 새 F다.
-- 도구는 목표에 적힌 케이스를 돌리지 않는다. 테스트가 아직 없어도 된다. F 파일의 케이스는 전환 목록에 무엇이 있든 그대로 돌린다.
-- 전환 목록에 오른 식별자는 F 파일에 `pending: true`로 전환 표시가 있다. 새 F는 `id`와 `pending: true`만 적고, 바꿀 F와 종료할 F는 계약을 그대로 둔 채 `pending: true`를 더한다. 전환 표시와 전환 목록이 어긋나면 구조 오류다. 승인된 목표가 실수로 빠지거나, 승격한 뒤 전환 표시가 남는 것을 여기서 잡는다.
-- 승격은 목표를 F 파일로 옮기는 일이다. F 파일의 그 F(또는 전환 표시)를 목표로 바꾸고, `pending: true`를 지우고, 전환 목록에서 뺀다. 종료 정리는 F 파일에서 그 F를 지우고 `retire`에서 뺀다. 둘 다 사람이 한다. 도구는 파일을 쓰지 않는다.
-- 전환 목록을 맞게 바꿨는지는 리뷰가 본다 ([7.3](#73-리뷰가-지키는-규칙)).
+- If the F file has a contract with the same ID, the target is meant to replace that contract. If the F file has only a pending marker, the target is a new F.
+- The tool does not run the cases written in a target. The tests do not have to exist yet. The cases in the F files are run whatever is on the pending list.
+- An ID on the pending list has a pending marker in the F file, `pending: true`. For a new F, only `id` and `pending: true` are written. For an F to change or to retire, `pending: true` is added and the contract stays as it is. If the pending markers and the pending list do not match, that is a structure error. This catches an approved target that is dropped by mistake and a pending marker that is left behind after promotion.
+- Promotion moves the target to the F file. Replace that F (or its pending marker) in the F file with the target, delete `pending: true` and take it off the pending list. Retirement cleanup deletes that F from the F file and takes it off `retire`. People do both. The tool does not write files.
+- Whether the pending list was changed correctly is checked by review ([7.3](#73-rules-that-review-upholds)).
 
 <!-- schema:pending -->
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cycles 전환 목록",
+  "title": "Cycles pending list",
   "type": ["object", "null"],
   "additionalProperties": false,
   "properties": {
@@ -402,11 +412,11 @@ retire:
 }
 ```
 
-`features`의 항목은 [2장](#2-f-파일)의 F 스키마(`$defs/feature`)를 따르고 `pending`을 가질 수 없다.
+The entries of `features` follow the F schema in [section 2](#2-f-files) (`$defs/feature`) and cannot have `pending`.
 
-## 6. 예외 목록
+## 6. The exception list
 
-`paths.exceptions` 파일 하나다. 예외가 없으면 빈 목록(`[]`)이다.
+It is a single file, `paths.exceptions`. If there are no exceptions, it is an empty list (`[]`).
 
 <!-- example:exceptions -->
 
@@ -416,31 +426,31 @@ retire:
     - test_expired_key_creates_new_order
   issue: 131
   until: 2027-01-15
-  why: 결제사 장애 대응으로 보존 기간 검사를 임시로 끔
+  why: Retention check switched off for now because of an outage at the payment provider
 ```
 
-| 필드      | 필수 | 뜻                                                                               |
-| --------- | ---- | -------------------------------------------------------------------------------- |
-| `feature` | 예   | 대상 F의 식별자                                                                  |
-| `cases`   | 예   | 깨진 채로 두는 필수 케이스의 이름. 1개 이상. 이름 그대로 적고 패턴은 쓰지 않는다 |
-| `issue`   | 예   | 추적 이슈의 번호나 주소                                                          |
-| `until`   | 예   | 기한. `YYYY-MM-DD`. 이 날까지 유효하다                                           |
-| `why`     | 예   | 사유                                                                             |
+| Field     | Required | Meaning                                                                                                     |
+| --------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `feature` | Yes      | The ID of the F concerned                                                                                   |
+| `cases`   | Yes      | The names of the required cases that are left broken. 1 or more. Written exactly as named, without patterns |
+| `issue`   | Yes      | The number or address of the tracking issue                                                                 |
+| `until`   | Yes      | The expiry date, `YYYY-MM-DD`. Valid through that day                                                       |
+| `why`     | Yes      | The reason                                                                                                  |
 
-- `cases`의 이름은 F 파일의 그 F에 적힌 케이스여야 한다. 목표에만 있는 케이스에는 예외를 걸 수 없다.
-- 도구는 예외에 오른 케이스도 돌린다. 실패하면 검사를 실패시키지 않고 예외가 걸려 있다고 알린다.
-- 통과하면 검사가 실패한다. 그 항목은 지워야 한다.
-- `until`이 검사하는 날보다 앞이면 검사가 실패한다. 실제로 있는 날짜가 아니면 형식 오류다.
-- `exception_max_days`가 설정돼 있으면, `until`이 검사하는 날에 그 일수를 더한 날보다 뒤일 때 검사가 실패한다. 한 번에 받을 수 있는 기한의 길이를 제한한다.
-- 검사하는 날은 `--date`로 받고, 없으면 지금의 UTC 날짜다.
-- 승격하는 F에 걸린 항목을 남기지 않는 것은 구현 리뷰가 본다 ([7.3](#73-리뷰가-지키는-규칙)).
+- The names in `cases` must be cases written in that F in the F file. A case that is only in a target cannot have an exception.
+- The tool also runs the cases on the exception list. If they fail, the check does not fail because of them, and the tool reports that an exception applies.
+- If one passes, the check fails. The entry has to be deleted.
+- If `until` is before the day of the check, the check fails. If it is not a date that really exists, that is a format error.
+- If `exception_max_days` is set, the check fails when `until` is later than the day of the check plus that number of days. This limits how long an exception can be granted at a time.
+- The day of the check is given with `--date`. Without it, it is the current UTC date.
+- That no entry is left for an F being promoted is checked by implementation review ([7.3](#73-rules-that-review-upholds)).
 
 <!-- schema:exceptions -->
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cycles 예외 목록",
+  "title": "Cycles exception list",
   "type": "array",
   "items": {
     "type": "object",
@@ -468,142 +478,142 @@ retire:
 }
 ```
 
-## 7. 검사 규칙
+## 7. Check rules
 
-규칙은 두 부류다. 도구가 검사하는 규칙은 지금 체크아웃된 내용 하나만 보면 판정할 수 있는 것이다. 리뷰가 지키는 규칙은 변경 전과 후를 비교해야 하는 것이고, 도구는 보지 않는다.
+There are two groups of rules. The rules that the tool checks can be judged by looking only at the content that is checked out now. The rules that review upholds need a comparison of the state before and after a change, and the tool does not look at them.
 
-### 7.1 F의 상태
+### 7.1 States of an F
 
-F 파일에 있는 식별자마다 구한다. 이 표에 없는 조합은 구조 오류다.
+A state is derived for every ID in the F files. A combination that is not in this table is a structure error.
 
-| F 파일                        | 전환 목록         | 상태              |
-| ----------------------------- | ----------------- | ----------------- |
-| 계약이 있고 `pending`이 없다  | 없음              | 적용됨            |
-| `id`와 `pending: true`만 있다 | `features`에 있음 | 승인됨, 적용 없음 |
-| 계약이 있고 `pending: true`다 | `features`에 있음 | 갭 있음           |
-| 계약이 있고 `pending: true`다 | `retire`에 있음   | 종료 대기         |
+| F file                             | Pending list  | State                 |
+| ---------------------------------- | ------------- | --------------------- |
+| Has a contract and no `pending`    | Not there     | Applied               |
+| Has only `id` and `pending: true`  | In `features` | Approved, not applied |
+| Has a contract and `pending: true` | In `features` | Gap open              |
+| Has a contract and `pending: true` | In `retire`   | Awaiting retirement   |
 
-상태는 실패가 아니다. 알려 주는 값이다. 통과해야 하는 케이스는 상태와 무관하게 F 파일의 계약에 적힌 케이스다. 전환 표시만 있는 F에는 통과해야 하는 케이스가 없다.
+A state is not a failure. It is information. The cases that must pass are the cases written in the contract in the F file, whatever the state. An F that has only a pending marker has no cases that must pass.
 
-### 7.2 도구가 검사하는 규칙
+### 7.2 Rules the tool checks
 
-**구조** (`cycles check`, 그리고 식별자를 받는 `cycles test`, `cycles hash`, `cycles relate`가 시작할 때)
+**Structure** (`cycles check`, and at the start of `cycles test`, `cycles hash` and `cycles relate`, which take IDs)
 
-| 번호 | 규칙                                                                                                                                                                                 |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S1   | F 파일, 전환 목록, 예외 목록이 각자의 스키마에 맞다. 목표는 F와 같은 형식이고 `pending`을 갖지 않는다                                                                                |
-| S2   | 식별자가 F 파일을 통틀어 겹치지 않는다. 전환 목록의 `features` 안에서, `retire` 안에서 겹치지 않는다. 한 식별자가 `features`와 `retire`에 함께 있지 않다                             |
-| S3   | 한 F의 `expectations` 안에서 케이스 이름이 겹치지 않는다. 목표 안에서도 그렇다                                                                                                       |
-| S4   | 케이스 이름 하나는 식별자 하나에만 속한다. 지금의 F 파일에서 한 번 보고, 전환 목록을 모두 적용한 뒤의 모습에서 한 번 본다                                                            |
-| S6   | F 파일의 전환 표시와 전환 목록이 서로 맞는다. `pending: true`인 식별자는 전환 목록에 있고, 전환 목록의 식별자는 F 파일에 `pending: true`로 있다. `retire`의 식별자는 계약을 가진 F다 |
-| S8   | F 파일의 케이스가 가리키는 실행기가 설정의 `runners`에 있다                                                                                                                          |
-| S9   | 실행기에 `files`가 있으면, 그 실행기로 돌리는 F 파일의 케이스의 이름이 그 파일 가운데 하나에 글자 그대로 있다                                                                        |
-| S10  | 목표의 F 해시가 F 파일의 같은 식별자의 F 해시와 다르다                                                                                                                               |
-| S11  | F 파일의 F가 `related`에 적은 식별자가 F 파일에 있다. 계약을 가진 F든 전환 표시만 있는 F든 된다. 목표에 적힌 식별자는 승격하기 전까지 보지 않는다                                    |
-| R3   | 예외 항목의 `cases`가 F 파일에서 그 `feature`의 F에 적힌 케이스에 있다                                                                                                               |
+| No. | Rule                                                                                                                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | The F files, the pending list and the exception list conform to their schemas. A target has the same form as an F and does not have `pending`                                                                                       |
+| S2  | IDs are unique across all F files. They are unique within `features` and within `retire` of the pending list. An ID is not in both `features` and `retire`                                                                          |
+| S3  | Case names are unique within the `expectations` of an F. The same holds within a target                                                                                                                                             |
+| S4  | A case name belongs to exactly one ID. This is checked once in the current F files and once in the state after the whole pending list has been applied                                                                              |
+| S6  | The pending markers in the F files and the pending list match. An ID with `pending: true` is on the pending list, and an ID on the pending list is in an F file with `pending: true`. An ID in `retire` is an F that has a contract |
+| S8  | The runners that the cases in the F files refer to are in `runners` in the configuration                                                                                                                                            |
+| S9  | If a runner has `files`, the name of every case in the F files that this runner runs appears literally in one of those files                                                                                                        |
+| S10 | The F hash of a target differs from the F hash of the same ID in the F file                                                                                                                                                         |
+| S11 | The IDs that an F in an F file lists in `related` are in the F files. Either an F with a contract or an F that has only a pending marker will do. IDs listed in a target are not looked at until promotion                          |
+| R3  | The `cases` of an exception entry are among the cases written in the F file for the F named in `feature`                                                                                                                            |
 
-S4의 "모두 적용한 뒤의 모습"은 F 파일에서 `retire`의 F를 빼고, 목표가 있는 식별자의 F를 목표로 바꾼 것이다. 지금의 F 파일에서 겹치면 목표가 그것을 풀어 주더라도 실패다. S8과 S9는 목표의 케이스를 보지 않는다. 아직 돌리지 않는 케이스이고, 설정은 스펙 변경에 넣을 수 없기 때문이다.
+In S4, "the state after the whole pending list has been applied" is the F files without the Fs in `retire` and with every F that has a target replaced by that target. An overlap in the current F files is a failure even if a target would resolve it. S8 and S9 do not look at the cases of targets, because those cases are not run yet and the configuration cannot go into a spec change.
 
-**실행** (`cycles test`)
+**Execution** (`cycles test`)
 
-| 번호 | 규칙                                                                                           |
-| ---- | ---------------------------------------------------------------------------------------------- |
-| R1   | F 파일의 케이스가 모두 통과한다. 예외에 오른 케이스는 뺀다                                     |
-| R4   | 예외에 오른 케이스는 실패한다. 통과하면 검사가 실패한다                                        |
-| R5   | 예외 항목의 `until`이 검사하는 날보다 앞이면 실패다. `exception_max_days`가 있으면 상한도 본다 |
+| No. | Rule                                                                                                                                                     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | All cases in the F files pass, except those on the exception list                                                                                        |
+| R4  | A case on the exception list fails. If it passes, the check fails                                                                                        |
+| R5  | It is a failure if the `until` of an exception entry is before the day of the check. If there is an `exception_max_days`, the upper limit is checked too |
 
-구조의 문제가 하나라도 있으면 도구는 테스트를 돌리지 않는다.
+If there is any structure problem, the tool does not run the tests.
 
-### 7.3 리뷰가 지키는 규칙
+### 7.3 Rules that review upholds
 
-변경 요청의 앞과 뒤를 비교해야 하는 규칙이다. 스펙 리뷰와 구현 리뷰에서 사람이 본다. [모델 검사](verification.md)는 이 규칙들이 지켜졌을 때 성립하는 성질을 확인한다.
+These rules need a comparison of the state before and after a change request. People check them in spec review and implementation review. [Model checking](verification.md) checks the properties that hold when these rules are kept.
 
-전환 목록에 목표나 종료 요청을 더하거나, 고치거나, 승격이나 종료 정리 없이 빼면 스펙 변경이다. 그 밖은 구현 변경이다.
+Adding or editing a target or a retirement request on the pending list, or removing one without promotion or retirement cleanup, is a spec change. Anything else is an implementation change.
 
-| 번호 | 규칙                                                                                                                                                                                                                                                                                            | 보는 리뷰 |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| B2   | 스펙 변경은 전환 목록과 F 파일의 전환 표시(`id`와 `pending: true`)만 바꾼다. F 파일에 적힌 계약을 바꾸지 않는다. `cycles hash`의 앞뒤가 같다                                                                                                                                                    | 스펙      |
-| P1   | 스펙 변경이 전환 목록에 하는 일은 아래 첫 표의 줄 가운데 하나다                                                                                                                                                                                                                                 | 스펙      |
-| P2   | 구현 변경이 F 파일의 계약이나 전환 목록을 바꾸는 길은 아래 둘째 표의 승격과 종료 정리뿐이다. 목표나 종료 요청을 더하지 않고, 고치지 않고, 그냥 빼지 않는다                                                                                                                                      | 구현      |
-| P3   | 승격으로 옮긴 F의 F 해시는 옮기기 전 목표의 F 해시와 같다. `cycles hash --pending`의 앞과 `cycles hash`의 뒤를 대조한다                                                                                                                                                                         | 구현      |
-| P4   | 케이스가 지금의 F에서 다른 F의 목표로 옮겨 가면, 내주는 F의 승격이나 종료 정리와 받는 F의 승격을 같은 구현 변경에서 한다                                                                                                                                                                        | 구현      |
-| P5   | 스펙 변경은 스펙 리뷰가 본 대상 브랜치의 커밋 위에 fast-forward로 넣는다. 리뷰한 뒤 대상 브랜치에서 F 파일이나 전환 목록이 바뀌었으면 넣지 않고 다시 만들어 다시 리뷰받는다. 그대로이고 rebase한 후보의 F 파일과 전환 목록이 리뷰한 후보와 같으면 최신 커밋 위로 rebase해 넣는다 (프로토콜 6.5) | 스펙      |
-| R2   | 승격하는 F에 걸린 예외 항목을 남기지 않는다                                                                                                                                                                                                                                                     | 구현      |
-| B3   | 기준 브랜치의 최신 커밋을 그대로 다른 브랜치로 올리는 변경 요청에는 B2, P1~P5, R2를 적용하지 않는다 (프로토콜 7.6)                                                                                                                                                                              | 둘 다     |
-| S7   | 설정 파일을 바꾸는 변경 요청은 앞뒤로 같은 F, 전환 목록, 예외 목록이 읽히는지 확인한다. 실행기의 명령이나 F의 실행기 이름을 바꿨으면 같은 테스트가 도는지 확인한다                                                                                                                              | 둘 다     |
-| M1   | F 파일의 케이스의 테스트 코드를 바꿨는데 그 F를 승격하거나 종료 정리하는 변경이 아니면, 케이스가 느슨해지지 않았는지 확인한다                                                                                                                                                                   | 구현      |
-| M2   | 예외 목록을 바꿨으면 사유와 기한을 확인한다                                                                                                                                                                                                                                                     | 구현      |
+| No. | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                       | Review         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| B2  | A spec change changes only the pending list and the pending markers in the F files (`id` and `pending: true`). It does not change a contract written in an F file. `cycles hash` is the same before and after                                                                                                                                                                                                                              | Spec           |
+| P1  | What a spec change does to the pending list is one of the rows of the first table below                                                                                                                                                                                                                                                                                                                                                    | Spec           |
+| P2  | The only ways for an implementation change to change a contract in an F file or the pending list are the promotion and the retirement cleanup in the second table below. It does not add or edit a target or a retirement request, and does not simply remove one                                                                                                                                                                          | Implementation |
+| P3  | The F hash of a promoted F is the same as the F hash of the target before the move. Compare `cycles hash --pending` before with `cycles hash` after                                                                                                                                                                                                                                                                                        | Implementation |
+| P4  | If a case moves from its current F to the target of another F, the promotion or retirement cleanup of the F that gives it up and the promotion of the F that receives it happen in the same implementation change                                                                                                                                                                                                                          | Implementation |
+| P5  | A spec change goes in as a fast-forward on top of the target branch commit that the spec review saw. If an F file or the pending list changed on the target branch after the review, it does not go in, and is rebuilt and reviewed again. If they are unchanged and the F files and the pending list of the rebased candidate are the same as those of the reviewed candidate, rebase onto the latest commit and put it in (protocol 6.5) | Spec           |
+| R2  | No exception entry is left for an F being promoted                                                                                                                                                                                                                                                                                                                                                                                         | Implementation |
+| B3  | B2, P1 to P5 and R2 do not apply to a change request that brings the latest commit of the integration branch, unmodified, to another branch (protocol 7.6)                                                                                                                                                                                                                                                                                 | Both           |
+| S7  | For a change request that changes the configuration file, check that the same Fs, pending list and exception list are read before and after. If a runner's command or the runner name in an F changed, check that the same tests run                                                                                                                                                                                                       | Both           |
+| M1  | If the test code of a case in the F files changed and the change neither promotes nor cleans up that F, check that the case was not loosened                                                                                                                                                                                                                                                                                               | Implementation |
+| M2  | If the exception list changed, check the reason and the expiry date                                                                                                                                                                                                                                                                                                                                                                        | Implementation |
 
-스펙 변경이 할 수 있는 일이다.
+What a spec change can do:
 
-| 지금의 상태       | 스펙 변경이 할 수 있는 일                       | 뒤의 상태         |
-| ----------------- | ----------------------------------------------- | ----------------- |
-| 없음              | 새 F의 목표와 전환 표시를 더한다                | 승인됨, 적용 없음 |
-| 승인됨, 적용 없음 | 목표를 고친다                                   | 승인됨, 적용 없음 |
-| 승인됨, 적용 없음 | 목표와 전환 표시를 뺀다 (철회)                  | 없음              |
-| 적용됨            | 목표를 더하고 `pending: true`를 더한다          | 갭 있음           |
-| 적용됨            | `retire`에 올리고 `pending: true`를 더한다      | 종료 대기         |
-| 갭 있음           | 목표를 고친다                                   | 갭 있음           |
-| 갭 있음           | 목표와 `pending: true`를 뺀다 (철회)            | 적용됨            |
-| 갭 있음           | 목표를 빼고 `retire`에 올린다                   | 종료 대기         |
-| 종료 대기         | `retire`에서 빼고 `pending: true`를 뺀다 (취소) | 적용됨            |
-| 종료 대기         | `retire`에서 빼고 목표를 더한다                 | 갭 있음           |
+| Current state         | What a spec change can do                                | State afterwards      |
+| --------------------- | -------------------------------------------------------- | --------------------- |
+| None                  | Add a target and a pending marker for a new F            | Approved, not applied |
+| Approved, not applied | Edit the target                                          | Approved, not applied |
+| Approved, not applied | Remove the target and the pending marker (withdraw)      | None                  |
+| Applied               | Add a target and add `pending: true`                     | Gap open              |
+| Applied               | Put it in `retire` and add `pending: true`               | Awaiting retirement   |
+| Gap open              | Edit the target                                          | Gap open              |
+| Gap open              | Remove the target and `pending: true` (withdraw)         | Applied               |
+| Gap open              | Remove the target and put it in `retire`                 | Awaiting retirement   |
+| Awaiting retirement   | Take it off `retire` and remove `pending: true` (cancel) | Applied               |
+| Awaiting retirement   | Take it off `retire` and add a target                    | Gap open              |
 
-구현 변경이 할 수 있는 일이다.
+What an implementation change can do:
 
-| 지금의 상태       | 구현 변경이 할 수 있는 일                                            | 뒤의 상태 |
-| ----------------- | -------------------------------------------------------------------- | --------- |
-| 승인됨, 적용 없음 | 승격. F 파일의 전환 표시만 있는 F를 목표로 바꾸고 전환 목록에서 뺀다 | 적용됨    |
-| 갭 있음           | 승격. F 파일의 그 F를 목표로 바꾸고 전환 목록에서 뺀다               | 적용됨    |
-| 종료 대기         | 종료 정리. F 파일에서 그 F를 지우고 `retire`에서 뺀다                | 없음      |
+| Current state         | What an implementation change can do                                                                                   | State afterwards |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Approved, not applied | Promotion. Replace the F in the F file that has only a pending marker with the target and take it off the pending list | Applied          |
+| Gap open              | Promotion. Replace that F in the F file with the target and take it off the pending list                               | Applied          |
+| Awaiting retirement   | Retirement cleanup. Delete that F from the F file and take it off `retire`                                             | None             |
 
-- 식별자는 바꾸지 않는다. 종료한 식별자는 다시 쓰지 않는다.
-- F 파일의 제목, 근거 RFC, 자유 필드는 어느 변경에서든 직접 고칠 수 있다. 계약 필드만 승격을 거친다.
-- 해시가 같아도 케이스가 새 입력과 출력을 실제로 검증하는지는 해시로 알 수 없다. 구현 리뷰는 승격하는 목표와, 구현과 테스트가 대상으로 삼은 계약이 같은지를 확인한다.
-- 승격할 때 적용된 F와 목표의 `related`가 다르면 승격하는 변경이 정한다. 목표에 적힌 것에서 시작하고, 적용된 F에만 있던 참조가 여전히 맞으면 더한다. 종료 정리나 철회로 식별자가 없어지면 그것을 적은 F 파일의 `related`를 같은 변경에서 고친다.
-- 목표와 전환 표시를 함께 지우는 것은 승인된 것을 일부러 없애는 일이다. 도구가 막지 않고, 리뷰와 저장소의 보호 규칙이 다룬다.
-- RFC는 영향받는 F마다 기준을 적는다. 기준은 적용된 F 해시와, 전환 목록에 올라 있는 항목(목표의 F 해시, 목표 없음, 종료 대기)이다. 스펙 변경의 리뷰어가 대상 브랜치의 지금 값과 대조한다.
+- IDs never change. The ID of a retired F is not used again.
+- The title, the RFC numbers and the free fields in an F file may be edited directly in any change. Only the contract fields go through promotion.
+- Even when the hashes are the same, a hash cannot tell whether the cases really verify the new input and output. Implementation review checks that the target being promoted is the contract that the implementation and the tests were made for.
+- If `related` differs between the applied F and the target at promotion, the promoting change decides. Start from what is written in the target, and add references that were only in the applied F if they still hold. If an ID disappears through retirement cleanup or withdrawal, fix every `related` in the F files that lists it in the same change.
+- Deleting a target together with its pending marker is deliberately removing something approved. The tool does not prevent it, and review and the repository's protection rules deal with it.
+- An RFC states a baseline for each affected F. The baseline is the applied F hash and the entry on the pending list (the F hash of the target, no target, or awaiting retirement). The reviewer of the spec change compares it with the current values on the target branch.
 
-### 7.4 판정 순서
+### 7.4 Order of judgement
 
-`cycles test`가 하는 순서다.
+This is the order in which `cycles test` works.
 
-1. 설정을 읽는다. 읽을 수 없으면 판정하지 않는다 (종료 코드 2).
-2. F 파일, 전환 목록, 예외 목록을 읽고 구조를 본다 (S1~S4, S6, S8~S11, R3). F의 디렉터리가 없거나 파일을 읽을 수 없으면 판정하지 않는다 (종료 코드 2). 구조에 문제가 있으면 모두 알리고 끝낸다 (종료 코드 1).
-3. 식별자마다 상태를 구한다 (7.1). 식별자를 받았으면 그것만 고른다.
-4. F 파일의 케이스를 실행기로 돌린다 ([4장](#4-실행기)).
-5. 결과와 예외 목록으로 판정한다 (R1, R4, R5).
-6. 식별자마다 상태와 케이스마다 결과를 알린다.
+1. Read the configuration. If it cannot be read, give no verdict (exit code 2).
+2. Read the F files, the pending list and the exception list and check the structure (S1 to S4, S6, S8 to S11, R3). If the F directory does not exist or a file cannot be read, give no verdict (exit code 2). If there are structure problems, report all of them and stop (exit code 1).
+3. Derive the state of each ID (7.1). If IDs were given, select only those.
+4. Run the cases in the F files through the runners ([section 4](#4-runners)).
+5. Judge from the results and the exception list (R1, R4, R5).
+6. Report the state of each ID and the result of each case.
 
-## 8. 명령
+## 8. Commands
 
-| 명령                    | 하는 일                                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cycles check`          | 구조를 검사한다. 테스트를 돌리지 않는다                                                                                                                |
-| `cycles test [F-ID...]` | F 파일의 케이스를 돌리고 판정한다. 식별자를 주면 그것만 본다. 전환 표시만 있는 F는 상태만 알린다                                                       |
-| `cycles hash [F-ID...]` | F 파일에서 계약을 가진 F의 식별자와 F 해시를 찍는다. `--pending`을 주면 전환 목록의 목표와 종료할 식별자를 찍는다                                      |
-| `cycles relate <F-ID>`  | F 하나와, 그 F가 `related`에 적은 F, 그 F를 `related`에 적은 F를 상태와 함께 찍는다. 한 단계만 보고, F 파일의 `related`만 본다. 식별자는 하나만 받는다 |
+| Command                 | What it does                                                                                                                                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cycles check`          | Checks the structure. Does not run tests                                                                                                                                                              |
+| `cycles test [F-ID...]` | Runs the cases in the F files and judges. With IDs, it looks only at those. For an F that has only a pending marker, it reports only the state                                                        |
+| `cycles hash [F-ID...]` | Prints the ID and the F hash of the Fs in the F files that have a contract. With `--pending`, it prints the targets on the pending list and the IDs to retire                                         |
+| `cycles relate <F-ID>`  | Prints one F, the Fs that it lists in `related`, and the Fs that list it in `related`, each with its state. It looks only one step away and only at `related` in the F files. It takes exactly one ID |
 
-| 옵션              | 뜻                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--repo <dir>`    | 검사할 저장소. 기본값은 지금 디렉터리                                                                                                                                     |
-| `--format <형식>` | `text`(기본값) 또는 `json`                                                                                                                                                |
-| `--each`          | `test`에서 케이스마다 명령을 따로 부른다                                                                                                                                  |
-| `--runner <이름>` | `test`에서 그 실행기에 묶인 케이스만 돌리고 알린다. 여러 번 줄 수 있다. 남는 케이스가 없는 F는 알리지 않는다. 식별자로 고른 F의 케이스가 그렇게 모두 빠지면 종료 코드 2다 |
-| `--pending`       | `hash`에서 F 파일 대신 전환 목록을 찍는다                                                                                                                                 |
-| `--date <날짜>`   | `test`에서 검사하는 날. `YYYY-MM-DD`. 기본값은 지금의 UTC 날짜                                                                                                            |
+| Option              | Meaning                                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--repo <dir>`      | The repository to check. The default is the current directory                                                                                                                                              |
+| `--format <format>` | `text` (default) or `json`                                                                                                                                                                                 |
+| `--each`            | With `test`, call the command separately for each case                                                                                                                                                     |
+| `--runner <name>`   | With `test`, run and report only the cases bound to that runner. May be given several times. An F with no cases left is not reported. If this drops all cases of the Fs selected by ID, the exit code is 2 |
+| `--pending`         | With `hash`, print the pending list instead of the F files                                                                                                                                                 |
+| `--date <date>`     | With `test`, the day of the check. `YYYY-MM-DD`. The default is the current UTC date                                                                                                                       |
 
-| 종료 코드 | 뜻                                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------------- |
-| 0         | 통과                                                                                                           |
-| 1         | 실패가 있다. 구조의 문제, 실패한 케이스, 맞지 않는 예외                                                        |
-| 2         | 판정할 수 없다. 틀린 사용법, 읽을 수 없는 설정이나 입력, 없는 F의 디렉터리, 시작할 수 없는 실행기, 없는 식별자 |
+| Exit code | Meaning                                                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0         | Passed                                                                                                                                                   |
+| 1         | There are failures: structure problems, failed cases, exceptions that do not hold                                                                        |
+| 2         | No verdict is possible: wrong usage, a configuration or input that cannot be read, a missing F directory, a runner that cannot be started, an unknown ID |
 
-결과는 표준 출력에 낸다. `--format json`이면 문서 하나다.
+The result goes to standard output. With `--format json` it is a single document.
 
-- `cycles test`: `result`(`pass`, `fail`), `date`, `features`(식별자마다 `id`, `state`, `hash`, `target`, `cases`), `failures`. `hash`는 적용된 F 해시이고 적용된 계약이 없으면 `null`이다. `target`은 목표의 F 해시이고 목표가 없으면 `null`이다. `state`는 `applied`(적용됨), `approved`(승인됨, 적용 없음), `gap`(갭 있음), `retiring`(종료 대기) 가운데 하나다. 케이스의 `result`는 `passed`, `failed`, `excepted` 가운데 하나다.
-- `cycles hash`: `features`(F마다 `id`, `hash`). `--pending`이면 `features`(목표마다 `id`, `hash`)와 `retire`(식별자의 목록)다. 글로 낼 때는 종료할 식별자 뒤에 `retire`를 찍는다.
-- `cycles relate`: `id`, `state`, `related`(이 F가 가리키는 F), `referencedBy`(이 F를 가리키는 F). 목록의 항목마다 `id`와 `state`가 있고, 연관이 없으면 빈 목록이다. 글로 낼 때는 F 자신의 줄 뒤에 "이 F가 가리키는 F"와 "이 F를 가리키는 F"를 찍고, 빈 목록은 "없음"으로 찍는다.
-- `cycles check`: `result`, `features`(읽은 F의 수), `problems`. 구조에 문제가 있으면 `test`, `hash`, `relate`도 식별자를 고르기 전에 이 문서를 내고 종료 코드 1로 끝난다.
+- `cycles test`: `result` (`pass`, `fail`), `date`, `features` (for each ID: `id`, `state`, `hash`, `target`, `cases`), `failures`. `hash` is the applied F hash, or `null` if there is no applied contract. `target` is the F hash of the target, or `null` if there is no target. `state` is one of `applied` (applied), `approved` (approved, not applied), `gap` (gap open) and `retiring` (awaiting retirement). The `result` of a case is one of `passed`, `failed` and `excepted`.
+- `cycles hash`: `features` (for each F: `id`, `hash`). With `--pending`, it is `features` (for each target: `id`, `hash`) and `retire` (a list of IDs). In text output, `retire` is printed after an ID to retire.
+- `cycles relate`: `id`, `state`, `related` (the Fs this F references), `referencedBy` (the Fs that reference this F). Each entry of the lists has `id` and `state`, and without related Fs the lists are empty. In text output, "Fs this F references" and "Fs that reference this F" are printed after the line of the F itself, and an empty list is printed as "none".
+- `cycles check`: `result`, `features` (the number of Fs read), `problems`. If there are structure problems, `test`, `hash` and `relate` also print this document before selecting IDs and end with exit code 1.
 
-실행기의 출력과 도구의 진단은 표준 오류로 나간다.
+The output of the runners and the diagnostics of the tool go to standard error.

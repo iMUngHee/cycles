@@ -1,178 +1,178 @@
-# Cycles 모델 검사
+# Model checking Cycles
 
-[스키마 문서](schema.md) 7장의 검사 규칙을 TLA+ 모델로 옮겨, 규칙을 어떤 순서로 적용해도 지켜져야 하는 성질을 확인한다. 모델은 `spec/test/model/Cycles.tla`에 있다.
+The check rules in section 7 of the [schema document](schema.md) are transferred to a TLA+ model, which checks the properties that must hold in whatever order the rules are applied. The model is in `spec/test/model/Cycles.tla`.
 
-모델의 규칙에는 도구가 검사하는 것(S6, S10, R1, R3, R4, R5)과 리뷰가 지키는 것(B2, P1~P3, R2)이 함께 들어 있다. 도구는 브랜치를 비교하지 않으므로 전환 목록이 맞게 바뀌었는지는 리뷰가 본다. 모델이 확인하는 것은 "리뷰가 그 규칙을 지켰을 때" 성립하는 성질이다. 규칙 하나를 뺀 설정이 깨지는 것은, 리뷰가 그 규칙을 놓치면 무엇이 깨지는지를 보여 준다.
+The rules of the model include both those that the tool checks (S6, S10, R1, R3, R4, R5) and those that review upholds (B2, P1 to P3, R2). The tool does not compare branches, so review looks at whether the pending list changed correctly. What the model checks are the properties that hold "if review upheld those rules". That a configuration with one rule removed breaks shows what breaks when review misses that rule.
 
-## 무엇을 확인하나
+## What is checked
 
-사람이 고른 시나리오로는 변경 요청이 들어오는 순서의 조합을 다 볼 수 없다. 모델 검사는 모델 안에서 가능한 모든 순서를 본다.
+Scenarios chosen by people cannot cover every combination of the order in which change requests arrive. Model checking looks at every order that is possible within the model.
 
-모델에는 F 하나와 계약 리비전 3개가 있다. h1과 h3은 필수 케이스가 같고(a, b), h2는 다르다(a, c). h3은 케이스 이름은 그대로 두고 계약의 내용만 바꾼 경우를 나타낸다. 이 경우가 없으면 "계약이 바뀌면 케이스도 바뀐다"는 우연에 기대어 결함이 가려진다.
+The model has one F and 3 contract revisions. h1 and h3 have the same required cases (a, b), and h2 has different ones (a, c). h3 stands for the case in which the case names stay and only the content of the contract changes. Without it, a defect can hide behind the coincidence that "when the contract changes, the cases change too".
 
-모델의 한 단계는 변경 요청 하나의 머지이거나 저장소 밖의 변화 하나다. 변경 요청은 F 파일의 계약, 전환 목록, F 파일의 전환 표시, 예외 목록, 테스트 결과를 임의로 바꾸자고 제안하고, 규칙을 통과한 것만 상태를 바꾼다. 저장소 밖의 변화는 3가지다. 케이스가 저절로 깨지고, 저절로 돌아오고, 예외의 기한이 끝난다.
+One step of the model is either the merge of one change request or one change outside the repository. A change request proposes arbitrary changes to the contract in the F file, the pending list, the pending marker in the F file, the exception list and the test results, and only what satisfies the rules changes the state. There are 3 kinds of change outside the repository. A case breaks on its own, a case recovers on its own, and an exception expires.
 
-| 성질                      | 뜻                                                                                                                     | 확인하는 곳      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `Guarded`                 | 변경 요청이 머지된 직후에는, 검증된 계약의 모든 케이스가 돌려져 통과했거나, 실제로 깨져 있고 유효한 예외로 기록돼 있다 | TLC 불변식       |
-| `AppliedIsVerified`       | F 파일의 계약은 그 케이스가 통과하는 것을 확인받고 적용된 것이다                                                       | TLC 불변식       |
-| `PlaceholderMatches`      | F 파일의 전환 표시와 전환 목록이 서로 맞는다. 종료 요청은 계약이 있는 F에만 걸려 있다                                  | TLC 불변식       |
-| `TargetDiffers`           | 목표는 적용된 계약과 다르다                                                                                            | TLC 불변식       |
-| `RetiredStaysGone`        | 종료한 식별자는 다시 쓰이지 않는다                                                                                     | TLC 불변식       |
-| `ExceptionsInDate`        | 머지 직후의 예외는 기한 안이다                                                                                         | TLC 불변식       |
-| `ExceptionsFail`          | 머지 직후의 예외는 실제로 깨져 있다                                                                                    | TLC 불변식       |
-| `ExcRefsApplied`          | 예외는 F 파일의 계약에 적힌 케이스만 가리킨다                                                                          | TLC 불변식       |
-| `PromotionMovesTarget`    | 구현 변경이 새 계약을 F 파일에 넣을 때, 그것은 승인된 목표를 그대로 옮긴 것이다                                        | TLC 행동 성질    |
-| `AppliedOnlyByPromotion`  | 구현 변경이 F 파일의 계약을 바꾸는 길은 승격과 종료 정리뿐이다                                                         | TLC 행동 성질    |
-| `TargetOnlyBySpec`        | 목표는 스펙 변경으로만 생기고 바뀐다                                                                                   | TLC 행동 성질    |
-| `TargetLeavesByPromotion` | 구현 변경에서 목표가 사라지는 것은 승격될 때뿐이다                                                                     | TLC 행동 성질    |
-| `RetireOnlyBySpec`        | 종료 요청은 스펙 변경으로만 생기고, 구현 변경에서는 종료 정리로만 사라진다                                             | TLC 행동 성질    |
-| 탈출 경로                 | 아래 "탈출 경로"에 적은 범위에서, 변경 요청만으로 목표 상태에 도달할 수 있다                                           | 상태 그래프 탐색 |
+| Property                  | Meaning                                                                                                                                                        | Checked by                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `Guarded`                 | Right after a change request is merged, every case of the verified contract either was run and passed, or is really broken and recorded with a valid exception | TLC invariant             |
+| `AppliedIsVerified`       | The contract in the F file was applied after its cases were confirmed to pass                                                                                  | TLC invariant             |
+| `PlaceholderMatches`      | The pending marker in the F file and the pending list match. A retirement request exists only for an F that has a contract                                     | TLC invariant             |
+| `TargetDiffers`           | The target differs from the applied contract                                                                                                                   | TLC invariant             |
+| `RetiredStaysGone`        | The ID of a retired F is not used again                                                                                                                        | TLC invariant             |
+| `ExceptionsInDate`        | Right after a merge, no exception has expired                                                                                                                  | TLC invariant             |
+| `ExceptionsFail`          | Right after a merge, the cases under exception are really broken                                                                                               | TLC invariant             |
+| `ExcRefsApplied`          | Exceptions refer only to cases written in the contract in the F file                                                                                           | TLC invariant             |
+| `PromotionMovesTarget`    | When an implementation change puts a new contract into the F file, it moved the approved target as it is                                                       | TLC action property       |
+| `AppliedOnlyByPromotion`  | The only ways for an implementation change to change the contract in the F file are promotion and retirement cleanup                                           | TLC action property       |
+| `TargetOnlyBySpec`        | A target is created and changed only by a spec change                                                                                                          | TLC action property       |
+| `TargetLeavesByPromotion` | In an implementation change, a target disappears only by being promoted                                                                                        | TLC action property       |
+| `RetireOnlyBySpec`        | A retirement request is created only by a spec change, and in an implementation change it disappears only by retirement cleanup                                | TLC action property       |
+| Escape paths              | Within the range given under "Escape paths" below, the goal states can be reached by change requests alone                                                     | Search of the state graph |
 
-`verified`는 모델에만 있는 값이다. 규칙이 내린 판정을 복사하지 않고, F 파일에 들어온 계약과 케이스의 통과 여부와 예외의 유무에서 직접 계산한다. 규칙이 잘못 승격을 허용하면 `verified`는 `"unverified"`가 되어 불변식이 깨진다. `by`는 직전 단계가 스펙 변경인지, 구현 변경인지, 저장소 밖의 변화인지를 적는다. 어느 변경이 무엇을 바꿨는지를 묻는 행동 성질이 이 값을 쓴다.
+`verified` is a value that exists only in the model. It does not copy the verdict of the rules. It is computed directly from the contract that entered the F file, whether the cases pass and whether there are exceptions. If the rules wrongly allow a promotion, `verified` becomes `"unverified"` and an invariant breaks. `by` records whether the last step was a spec change, an implementation change or a change outside the repository. The action properties, which ask which change altered what, use this value.
 
-TLC는 설정 파일에 적힌 순서로 불변식을 검사하고, 한 상태에서 둘 이상 깨지면 앞의 것만 보고한다. 규칙 하나를 뺀 설정이 정해 둔 성질에서 실패하도록 순서를 맞춰 두었으므로, 순서를 바꾸면 모든 설정을 다시 돌린다.
+TLC checks the invariants in the order written in the configuration file, and if two or more break in one state it reports only the first. The order was arranged so that each configuration with one rule removed fails on its designated property, so if you change the order, run all configurations again.
 
-### 탈출 경로
+### Escape paths
 
-TLC는 모든 경로에서 성립하는 성질을 검사한다. "도달할 길이 남아 있는가"는 그래프를 거꾸로 따라가야 알 수 있어서, TLC가 내보낸 상태 그래프를 따로 읽는다. 저장소 밖의 변화는 길로 치지 않는다. 종료 정리한 식별자를 다시 만드는 길도 치지 않는다.
+TLC checks properties that hold on every path. Whether "a way to get there remains" can only be known by following the graph backwards, so the state graph that TLC exports is read separately. Changes outside the repository do not count as a way. Neither does recreating an ID after its retirement cleanup.
 
-아래 목표 상태에 도달할 수 있는지 본다.
+It is checked whether the following goal states can be reached.
 
-| 목표                               | 뜻                                                                                                 |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `clean:h1`, `clean:h2`, `clean:h3` | 그 계약이 전환 목록 없이, 예외 없이, 케이스가 모두 통과하는 상태. 종료 정리 전의 상태에서만 묻는다 |
-| `absent`                           | F도 전환 목록의 항목도 없는 상태. 처음의 빈 저장소도 여기에 든다                                   |
-| `retired`                          | 종료 정리가 끝난 상태                                                                              |
+| Goal                               | Meaning                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `clean:h1`, `clean:h2`, `clean:h3` | The state in which that contract has no entry on the pending list, no exceptions, and all of its cases pass. Asked only for states before retirement cleanup |
+| `absent`                           | The state with neither an F nor an entry on the pending list. The empty repository at the start is included                                                  |
+| `retired`                          | The state in which retirement cleanup is finished                                                                                                            |
 
-확인한 것은 다음 범위다.
+What was checked covers this range.
 
-| 설정                 | 상황                                            | 확인한 것                                                                                                         |
-| -------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `Spec`               | 어떤 케이스든 다시 통과시킬 수 있다             | 종료 정리 전의 모든 상태에서 세 계약 각각의 깨끗한 상태에 도달한다. 모든 상태에서 `absent`와 `retired`에 도달한다 |
-| `SpecIncident`       | 옛 계약에만 있는 케이스를 다시 통과시킬 수 없다 | h2의 깨끗한 상태, `absent`, `retired`에 도달한다                                                                  |
-| `SpecIncidentShared` | 세 계약에 공통인 케이스를 다시 통과시킬 수 없다 | h2의 깨끗한 상태에 **도달하지 못하는 상태가 있다**. `absent`와 `retired`에는 도달한다                             |
+| Configuration        | Situation                                                              | What was checked                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Spec`               | Any case can be made to pass again                                     | From every state before retirement cleanup, the clean state of each of the three contracts can be reached. From every state, `absent` and `retired` can be reached |
+| `SpecIncident`       | The case that is only in the old contract cannot be made to pass again | The clean state of h2, `absent` and `retired` can be reached                                                                                                       |
+| `SpecIncidentShared` | The case shared by the three contracts cannot be made to pass again    | **There are states from which** the clean state of h2 **cannot be reached**. `absent` and `retired` can be reached                                                 |
 
-세 번째는 실패가 아니라 기대한 결과다. 계속 지켜야 하는 동작을 영영 구현할 수 없다면 승격할 수 없는 것이 맞다. 남는 길은 그 동작을 계약에서 빼는 RFC이거나 종료다. 그래서 장애 상황의 성질은 "영영 실패하는 케이스를 요구하지 않는 계약에는 도달할 수 있다"까지다.
+The third is not a failure but the expected result. If behavior that must be kept can never be implemented, it is right that promotion is impossible. The ways left are an RFC that removes the behavior from the contract, or retirement. So the property in an incident goes only as far as "a contract that does not require the permanently failing case can be reached".
 
-## 실행
+## Running it
 
-Java와 TLA+ 도구(`tla2tools.jar` 1.7.4, https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4)가 필요하다. 설정 하나를 이렇게 돌린다.
+You need Java and the TLA+ tools (`tla2tools.jar` 1.7.4, https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4). One configuration is run like this.
 
 ```sh
 cd spec/test/model
 java -cp <tla2tools.jar> tlc2.TLC -workers auto -metadir "$(mktemp -d)" -config Spec.cfg Cycles.tla
 ```
 
-케이스의 목록은 `spec/test/model/cases.tsv`에 있다. 열은 이름, 종류, 설정, 기대다. `escape`만 기대가 두 열이고, 앞은 종료 코드, 뒤는 목표다.
+The list of cases is in `spec/test/model/cases.tsv`. The columns are name, kind, configuration and expectation. Only for `escape` does the expectation take two columns, first the exit code and then the goal.
 
-| 종류     | 기대한 결과                                                                                          |
-| -------- | ---------------------------------------------------------------------------------------------------- |
-| `pass`   | 모든 성질이 성립한다                                                                                 |
-| `broken` | 규칙 하나를 뺀 설정이다. 표에 적힌 성질이 깨진다. 다른 성질이 깨지거나 아무것도 깨지지 않으면 실패다 |
-| `escape` | 상태 그래프에서 목표에 도달할 수 있는지 본다. 0은 모두 도달한다, 1은 도달하지 못하는 상태가 있다     |
+| Kind     | Expected result                                                                                                                                          |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`   | All properties hold                                                                                                                                      |
+| `broken` | A configuration with one rule removed. The property given in the table breaks. It is a failure if another property breaks or nothing breaks              |
+| `escape` | Checks whether the goal can be reached in the state graph. 0 means that it can be reached from every state, 1 that there are states from which it cannot |
 
-모든 성질이 성립하는 설정의 상태 수는 `Spec` 1957개, `SpecIncident` 1348개, `SpecIncidentShared` 1204개다.
+The configurations in which all properties hold have 1957 states (`Spec`), 1348 states (`SpecIncident`) and 1204 states (`SpecIncidentShared`).
 
-`escape`는 TLC만으로 판정하지 못한다. `-dump dot,actionlabels <파일>`로 상태 그래프를 내보내고, 목표 상태에서 `SpecChange`와 `ImplChange`의 간선을 거꾸로 따라가는 스크립트가 필요하다. 이 저장소에는 그 스크립트가 없다. 참조 구현에서 확인한 결과는 다음과 같다.
+`escape` cannot be judged with TLC alone. It needs a script that exports the state graph with `-dump dot,actionlabels <file>` and follows the edges of `SpecChange` and `ImplChange` backwards from the goal states. This repository does not contain that script. The results obtained with the reference implementation are as follows.
 
-| 케이스                                  | 설정                 | 목표       | 확인한 상태 | 도달하지 못하는 상태 |
-| --------------------------------------- | -------------------- | ---------- | ----------- | -------------------- |
-| `model_can_always_escape`               | `Spec`               | `clean:h1` | 1904        | 0                    |
-|                                         |                      | `clean:h2` | 1904        | 0                    |
-|                                         |                      | `clean:h3` | 1904        | 0                    |
-|                                         |                      | `absent`   | 1957        | 0                    |
-|                                         |                      | `retired`  | 1957        | 0                    |
-| `model_can_escape_incident`             | `SpecIncident`       | `clean:h2` | 1296        | 0                    |
-|                                         |                      | `absent`   | 1348        | 0                    |
-|                                         |                      | `retired`  | 1348        | 0                    |
-| `model_shared_incident_blocks_contract` | `SpecIncidentShared` | `clean:h2` | 1152        | 792                  |
-| `model_shared_incident_allows_retiring` | `SpecIncidentShared` | `absent`   | 1204        | 0                    |
-|                                         |                      | `retired`  | 1204        | 0                    |
+| Case                                    | Configuration        | Goal       | States checked | States that cannot reach it |
+| --------------------------------------- | -------------------- | ---------- | -------------- | --------------------------- |
+| `model_can_always_escape`               | `Spec`               | `clean:h1` | 1904           | 0                           |
+|                                         |                      | `clean:h2` | 1904           | 0                           |
+|                                         |                      | `clean:h3` | 1904           | 0                           |
+|                                         |                      | `absent`   | 1957           | 0                           |
+|                                         |                      | `retired`  | 1957           | 0                           |
+| `model_can_escape_incident`             | `SpecIncident`       | `clean:h2` | 1296           | 0                           |
+|                                         |                      | `absent`   | 1348           | 0                           |
+|                                         |                      | `retired`  | 1348           | 0                           |
+| `model_shared_incident_blocks_contract` | `SpecIncidentShared` | `clean:h2` | 1152           | 792                         |
+| `model_shared_incident_allows_retiring` | `SpecIncidentShared` | `absent`   | 1204           | 0                           |
+|                                         |                      | `retired`  | 1204           | 0                           |
 
-이 스크립트를 만들 때는 그래프를 읽지 못한 경우를 "도달하지 못하는 상태가 있다"와 구분한다. 읽은 상태 수가 TLC가 보고한 수와 다르거나, 간선이나 목표 상태를 하나도 찾지 못하면 판정하지 않는다.
+When you write this script, tell the case in which the graph could not be read apart from "there are states that cannot reach the goal". If the number of states read differs from the number that TLC reported, or if no edge or no goal state was found at all, give no verdict.
 
-이 케이스들은 `spec/features/model.yaml`의 F-MODEL-001~004에 묶여 있다.
+These cases are bound to F-MODEL-001 to F-MODEL-004 in `spec/features/model.yaml`.
 
-## 규칙 하나를 뺀 설정
+## Configurations with one rule removed
 
-모델이 실제로 무언가를 잡는지는 규칙을 빼 보고 확인한다. 설정마다 규칙을 하나만 빼고, 깨져야 하는 성질을 정해 둔다. 다른 성질이 깨지면 실패로 본다.
+Whether the model really catches anything is checked by removing rules. Each configuration removes exactly one rule and designates the property that has to break. If another property breaks, that counts as a failure.
 
-| 설정                        | 뺀 규칙                                           | 깨지는 성질               | 무슨 일이 생기나                                                                      |
-| --------------------------- | ------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------- |
-| `BrokenSpecEditsApplied`    | 스펙 변경은 F 파일의 계약을 바꾸지 않는다         | `AppliedIsVerified`       | 케이스 이름이 같은 계약으로 직접 바꾸면 옛 테스트가 통과하는 것만으로 "적용됨"이 된다 |
-| `BrokenPromotionDiffers`    | 승격은 목표를 그대로 옮긴다                       | `PromotionMovesTarget`    | 승인받지 않은 계약이 F 파일에 들어간다                                                |
-| `BrokenImplEditsApplied`    | 구현 변경은 승격과 종료 정리로만 계약을 바꾼다    | `AppliedOnlyByPromotion`  | 종료 요청 없이 계약을 지워 케이스를 뺀다                                              |
-| `BrokenImplEditsTarget`     | 구현 변경은 목표를 더하거나 고치지 않는다         | `TargetOnlyBySpec`        | 스펙 리뷰를 거치지 않은 목표가 생긴다                                                 |
-| `BrokenImplDropsTarget`     | 구현 변경은 승격 없이 목표를 빼지 않는다          | `TargetLeavesByPromotion` | 승인된 목표가 구현 없이 사라진다                                                      |
-| `BrokenImplEditsRetire`     | 구현 변경은 종료 요청을 더하거나 그냥 빼지 않는다 | `RetireOnlyBySpec`        | 스펙 리뷰 없이 종료가 시작되거나 취소된다                                             |
-| `BrokenRetiredReuse`        | 종료한 식별자는 다시 쓰지 않는다                  | `RetiredStaysGone`        | 종료한 식별자에 새 목표가 올라간다                                                    |
-| `BrokenNoPlaceholderCheck`  | 전환 표시와 전환 목록이 서로 맞는다 (S6)          | `PlaceholderMatches`      | 목표를 빼면서 전환 표시를 남긴다                                                      |
-| `BrokenTargetEqualsApplied` | 목표는 적용된 계약과 다르다 (S10)                 | `TargetDiffers`           | 바뀌는 것이 없는 목표가 갭으로 보인다                                                 |
-| `BrokenAppliedMayFail`      | F 파일의 케이스는 통과한다 (R1)                   | `AppliedIsVerified`       | 케이스가 깨진 채로 승격한다                                                           |
-| `BrokenExcOnPromotion`      | 승격하는 F에 예외가 없다 (R2)                     | `AppliedIsVerified`       | 깨진 케이스에 예외를 건 채로 승격한다                                                 |
-| `BrokenExcOffApplied`       | 예외는 F 파일의 케이스를 가리킨다 (R3)            | `ExcRefsApplied`          | 목표에만 있는 케이스에 예외가 걸린다                                                  |
-| `BrokenExcAllowsPass`       | 예외에 오른 케이스는 실패한다 (R4)                | `ExceptionsFail`          | 이미 통과하는 케이스에 예외가 남는다                                                  |
-| `BrokenExcNotRun`           | 예외에 오른 케이스도 돌린다 (R4)                  | `Guarded`                 | 테스트를 실행에서 빼고 예외로 가린다                                                  |
-| `BrokenExpiredAllowed`      | 예외는 기한 안이다 (R5)                           | `ExceptionsInDate`        | 기한이 지난 예외를 둔 채로 머지한다                                                   |
+| Configuration               | Rule removed                                                                           | Property that breaks      | What happens                                                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `BrokenSpecEditsApplied`    | A spec change does not change the contract in the F file                               | `AppliedIsVerified`       | When it is changed directly to a contract with the same case names, it becomes "applied" merely because the old tests pass |
+| `BrokenPromotionDiffers`    | Promotion moves the target as it is                                                    | `PromotionMovesTarget`    | A contract that was not approved enters the F file                                                                         |
+| `BrokenImplEditsApplied`    | An implementation change changes the contract only by promotion and retirement cleanup | `AppliedOnlyByPromotion`  | The contract is deleted without a retirement request, which drops its cases                                                |
+| `BrokenImplEditsTarget`     | An implementation change does not add or edit a target                                 | `TargetOnlyBySpec`        | A target appears that did not go through spec review                                                                       |
+| `BrokenImplDropsTarget`     | An implementation change does not remove a target without promotion                    | `TargetLeavesByPromotion` | An approved target disappears without being implemented                                                                    |
+| `BrokenImplEditsRetire`     | An implementation change does not add a retirement request or simply remove one        | `RetireOnlyBySpec`        | A retirement is started or cancelled without spec review                                                                   |
+| `BrokenRetiredReuse`        | The ID of a retired F is not used again                                                | `RetiredStaysGone`        | A new target is added for the ID of a retired F                                                                            |
+| `BrokenNoPlaceholderCheck`  | The pending markers and the pending list match (S6)                                    | `PlaceholderMatches`      | The target is removed and the pending marker is left behind                                                                |
+| `BrokenTargetEqualsApplied` | The target differs from the applied contract (S10)                                     | `TargetDiffers`           | A target that changes nothing shows up as a gap                                                                            |
+| `BrokenAppliedMayFail`      | The cases in the F file pass (R1)                                                      | `AppliedIsVerified`       | A promotion goes through with a broken case                                                                                |
+| `BrokenExcOnPromotion`      | There is no exception on an F being promoted (R2)                                      | `AppliedIsVerified`       | A promotion goes through with an exception on a broken case                                                                |
+| `BrokenExcOffApplied`       | Exceptions refer to cases in the F file (R3)                                           | `ExcRefsApplied`          | An exception is put on a case that is only in the target                                                                   |
+| `BrokenExcAllowsPass`       | A case on the exception list fails (R4)                                                | `ExceptionsFail`          | An exception stays on a case that already passes                                                                           |
+| `BrokenExcNotRun`           | Cases on the exception list are run too (R4)                                           | `Guarded`                 | A test is left out of the run and hidden behind an exception                                                               |
+| `BrokenExpiredAllowed`      | Exceptions have not expired (R5)                                                       | `ExceptionsInDate`        | A merge goes through with an expired exception in place                                                                    |
 
-이 가운데 4개는 문서와 모델이 놓쳤던 결함에서 나왔다.
+Of these, 4 came from defects that the documents and the model had missed.
 
-- `BrokenSpecEditsApplied`: 가드를 쓰던 때의 `BrokenNoEntryOnChange`를 잇는다. 2026-12-15의 외부 리뷰가 찾았다. 모델의 두 계약은 케이스가 서로 달라서 이 경우가 나오지 않았고, 케이스가 같은 계약 h3을 더해 드러냈다.
-- `BrokenExcNotRun`: 외부 리뷰가 찾았고, 모델의 첫 버전에도 그대로 들어 있었다.
-- `BrokenImplDropsTarget`, `BrokenImplEditsRetire`: 전환 목록이 목표를 담게 바꾸는 RFC 18의 리뷰가 찾았다. 가드를 쓰던 때에는 항목을 지우면 목표가 곧바로 검증 대상이 돼서 생기지 않던 경우다.
+- `BrokenSpecEditsApplied`: continues `BrokenNoEntryOnChange` from the time when guards were used. The external review of 2026-12-15 found it. The two contracts of the model had different cases, so this situation did not occur, and adding contract h3 with the same cases brought it to light.
+- `BrokenExcNotRun`: found by the external review. The first version of the model contained the defect as well.
+- `BrokenImplDropsTarget`, `BrokenImplEditsRetire`: found by the review of RFC 18, which made the pending list hold targets. These did not occur while guards were used, because deleting an entry then made the target subject to verification at once.
 
-가드를 쓰던 때의 `BrokenSpecDropsEntry`, `BrokenSpecFreeGuard`, `BrokenImplAddsEntry`, `BrokenImplEditsGuard`는 없앴다. 가드가 없어져 그 규칙이 없다. 그것들이 지키던 것(적용된 계약의 케이스가 승격 없이 줄지 않는다)은 `BrokenImplEditsApplied`와 `BrokenSpecEditsApplied`가 잇는다.
+`BrokenSpecDropsEntry`, `BrokenSpecFreeGuard`, `BrokenImplAddsEntry` and `BrokenImplEditsGuard` from the time when guards were used have been removed. Guards are gone, so those rules no longer exist. What they protected (the cases of an applied contract do not shrink without promotion) is continued by `BrokenImplEditsApplied` and `BrokenSpecEditsApplied`.
 
-모델 검사가 통과했다는 것은 "모델에 적은 성질이 모델 안에서 성립한다"는 뜻이다. 성질을 빠뜨리지 않았다는 뜻도, 모델이 문서의 모든 경우를 담았다는 뜻도 아니다.
+That model checking passed means "the properties written in the model hold within the model". It does not mean that no property was left out, nor that the model contains every case in the documents.
 
-## 실패를 읽는 법
+## How to read a failure
 
-TLC는 가장 짧은 반례를 상태의 순서로 찍는다. 각 상태 앞에 그 상태를 만든 단계(`SpecChange`, `ImplChange`, `Break`, `Recover`, `Expire`)이 적혀 있다.
+TLC prints the shortest counterexample as a sequence of states. In front of each state is the step that produced it (`SpecChange`, `ImplChange`, `Break`, `Recover`, `Expire`).
 
-| 변수       | 뜻                                                   |
-| ---------- | ---------------------------------------------------- |
-| `applied`  | F 파일의 계약. 적용된 F 해시. 없으면 `None`          |
-| `target`   | 전환 목록. 목표의 F 해시, 종료 요청, 없으면 `None`   |
-| `mark`     | F 파일에 전환 표시(`pending: true`)가 있는가         |
-| `by`       | 직전 단계. 스펙 변경, 구현 변경, 저장소 밖의 변화    |
-| `exc`      | 예외 목록. 케이스마다 없음, 유효, 기한 지남          |
-| `world`    | 케이스의 실행 결과. 기록 없음, 실패(스킵 포함), 통과 |
-| `verified` | 실제로 검증된 계약. 모델에만 있는 값                 |
-| `retired`  | 종료 정리가 끝났는가. 모델에만 있는 값               |
+| Variable   | Meaning                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `applied`  | The contract in the F file: the applied F hash, or `None`                                 |
+| `target`   | The pending list: the F hash of the target, a retirement request, or `None`               |
+| `mark`     | Whether the F file has a pending marker (`pending: true`)                                 |
+| `by`       | The last step: a spec change, an implementation change or a change outside the repository |
+| `exc`      | The exception list: for each case none, valid or expired                                  |
+| `world`    | The results of running the cases: no record, fail (including skipped), pass               |
+| `verified` | The contract that was really verified. A value that exists only in the model              |
+| `retired`  | Whether retirement cleanup is finished. A value that exists only in the model             |
 
-반례가 나오면 먼저 그 순서가 문서의 규칙으로 실제로 가능한지 본다. 가능하면 규칙의 결함이다. 문서로는 불가능한 단계가 들어 있으면 모델이 문서와 어긋난 것이다. 성질을 느슨하게 고쳐서 통과시키지 않는다.
+When there is a counterexample, first see whether that sequence is really possible under the rules of the documents. If it is, the rules have a defect. If it contains a step that the documents make impossible, the model has diverged from the documents. Do not loosen a property to make it pass.
 
-## 모델이 드러낸 규칙의 귀결
+## Consequences of the rules that the model revealed
 
-결함은 아니고, 규칙을 조합하면 나오는 동작이다.
+These are not defects. They are behavior that follows from combining the rules.
 
-- 예외의 기한이 지나면 스펙 변경을 포함한 모든 변경 요청이 막힌다. 사후 RFC의 스펙 변경도 그렇다. 기한을 늘리거나 예외를 정리하는 구현 변경이 먼저 필요하다.
-- 깨졌던 케이스가 저장소 밖의 이유로 다시 통과하면 모든 변경 요청이 막힌다. 예외 항목을 지우는 구현 변경이 필요하다.
+- When an exception expires, every change request is blocked, including spec changes. That applies to the spec change of an RFC after the fact as well. An implementation change that extends the expiry date or resolves the exception is needed first.
+- When a broken case passes again for a reason outside the repository, every change request is blocked. An implementation change that deletes the exception entry is needed.
 
-## 모델이 보지 않는 것
+## What the model does not look at
 
-모델은 문서를 옮긴 것이고, 옮긴 것이 맞는지는 사람이 본다. 아래는 모델에 없다.
+The model is a transfer of the documents, and people check whether the transfer is right. The following is not in the model.
 
-- F가 여러 개일 때의 상호작용. 케이스의 소유(S4), 한 F 안의 케이스 중복(S3), 여러 F를 함께 바꾼 뒤의 승격 순서는 모델 밖이다. 케이스가 F 사이에서 옮겨 갈 때 함께 승격한다는 규칙(P4)도 F가 하나인 이 모델로는 확인하지 못한다. 구현 리뷰가 지킨다.
-- 브랜치 사이의 반영(B3).
-- 스펙 리뷰가 본 뒤 대상 브랜치의 스펙이 바뀌었는지(P5). 모델의 스펙 변경은 하나씩 일어나고, 모델은 머지를 기다리는 변경을 나타내지 않는다.
-- 설정 변경(S7)과 변경의 경계의 파일 수준 판정(B2).
-- 케이스의 실행. 모델의 `world`는 케이스마다의 실행 결과이고, 실행기가 케이스를 실제로 돌렸다고 가정한다. 모델이 "실행 기록이 있다"고 적은 것은 도구가 그 케이스를 돌렸다는 뜻이다.
-- 스펙 변경이 머지될 때 실행 결과가 달라지는 경우. 모델에서 스펙 변경은 실행 결과를 바꾸지 않는다. 실행마다 결과가 달라지는 것은 저장소 밖의 변화(`Break`, `Recover`)로만 나타낸다.
-- 케이스 보호와 예외 목록 변경의 확인(M1, M2). 실패가 아니라서 뺐다.
-- 전환 중에 목표가 다시 바뀐 뒤의 승격에서 구현과 테스트가 그 목표를 대상으로 한 것인지. 프로토콜 9.2가 사람의 확인으로 둔 부분이다.
-- 계약 리비전이 4개 이상이거나 케이스가 4개 이상인 경우.
-- 도구의 구현. 도구의 동작은 F(`spec/features`)와 거기 묶인 케이스가 확인한다. 모델의 `Checks`와 도구의 판정을 같은 입력으로 비교하는 검사는 아직 없다.
+- Interactions when there are several Fs. Ownership of cases (S4), duplicate cases within an F (S3) and the order of promotion after changing several Fs together are outside the model. The rule that Fs are promoted together when a case moves between them (P4) cannot be checked either with this model, which has a single F. Implementation review upholds it.
+- Propagation between branches (B3).
+- Whether the spec on the target branch changed after spec review looked at it (P5). Spec changes happen one at a time in the model, and the model does not represent changes that are waiting to be merged.
+- Changes to the configuration (S7) and the file-level judgment of the boundaries of a change (B2).
+- Running the cases. The model's `world` is the result of running each case, and the model assumes that the runner really ran the case. Where the model says "there is a record of a run", it means that the tool ran the case.
+- Results that change when a spec change is merged. In the model a spec change does not change the results of running the cases. Results that differ from run to run are represented only by changes outside the repository (`Break`, `Recover`).
+- The checks for the protection of cases and for changes to the exception list (M1, M2). They were left out because they are not failures.
+- For a promotion after the target changed again while pending, whether the implementation and the tests were made for that target. This is the part that protocol 9.2 leaves to a check by a person.
+- 4 or more contract revisions, or 4 or more cases.
+- The implementation of the tool. The Fs (`spec/features`) and the cases bound to them check the behavior of the tool. There is no check yet that compares the model's `Checks` with the verdict of the tool on the same input.
 
-## 규칙을 바꿀 때
+## When you change a rule
 
-`schema.md` 7장이나 `protocol.md` 5.4, 9.2, 10장을 고치면 다음을 한다.
+When you edit section 7 of `schema.md` or sections 5.4, 9.2 or 10 of `protocol.md`, do the following.
 
-1. 고치기 전에 `cases.tsv`의 케이스를 모두 돌린다. 통과는 옛 규칙이 여전히 성립한다는 뜻일 뿐이다.
-2. 바뀐 규칙을 `spec/test/model/Cycles.tla`의 `Required`, `Checks`, `SpecChange`, `ImplMoves`, `ImplChange`에 옮긴다. 통과시키려고 고치지 않고 문서대로 옮긴다. `CasesOf`를 바꾸면 탈출 경로를 보는 스크립트의 케이스 표도 같이 바꾼다.
-3. 성질은 약속이 의도적으로 바뀌었을 때만 고친다. 옛 문구와 새 문구를 이 문서에 남긴다.
-4. 새 규칙이 막으려는 결함이 있으면, 그 규칙 하나만 뺀 설정을 `Broken*`으로 더하고, 케이스와 깨져야 하는 성질을 `spec/test/model/cases.tsv`에 적는다. 그 케이스를 F-MODEL-002나 F-MODEL-004의 기대로 더하는 것은 스펙 변경이다. 아무 성질도 깨지지 않으면 성질이 빠졌거나, 모델이 그 결함이 드러나는 경우를 담지 못한 것이다.
-5. 케이스를 모두 다시 돌린다.
+1. Before editing, run all cases in `cases.tsv`. A pass means only that the old rules still hold.
+2. Transfer the changed rule to `Required`, `Checks`, `SpecChange`, `ImplMoves` and `ImplChange` in `spec/test/model/Cycles.tla`. Do not edit them to make the check pass. Transfer what the documents say. If you change `CasesOf`, change the table of cases in the script that checks the escape paths as well.
+3. Edit a property only when the promise was changed on purpose. Leave the old and the new wording in this document.
+4. If there is a defect that the new rule is meant to prevent, add a configuration `Broken*` with only that rule removed, and write the case and the property that has to break in `spec/test/model/cases.tsv`. Adding that case as an expectation of F-MODEL-002 or F-MODEL-004 is a spec change. If no property breaks, either a property is missing or the model does not contain the situation in which the defect shows.
+5. Run all cases again.
 
-바뀐 규칙이 모델이 나타내지 않는 것(브랜치 사이의 반영, 머지를 기다리는 변경, RFC의 기준, 설정)에 관한 것이면 2와 4를 건너뛴다. 1과 5는 그대로 한다. 그 대신 위의 "모델이 보지 않는 것"에 그 규칙과 이유를 적는다. 모델을 넓혀 그 규칙을 담을지는 따로 정한다.
+If the changed rule is about something that the model does not represent (propagation between branches, changes waiting to be merged, the baseline of an RFC, the configuration), skip 2 and 4. Do 1 and 5 as they are. Instead, write that rule and the reason in "What the model does not look at" above. Whether to extend the model to include the rule is decided separately.

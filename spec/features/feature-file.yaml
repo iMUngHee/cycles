@@ -1,108 +1,112 @@
 - id: F-FEATURE-001
-  title: F 파일을 읽고 형식을 검사한다
+  title: Reads F files and checks their format
   rfc: [1, 6, 11, 15]
   scope: [src/parse, src/cli]
   description: >-
-    `cycles check`는 F를 두는 디렉터리 아래의 YAML 파일을 하위 디렉터리까지 모두 읽는다.
-    파일 하나는 F의 목록이다. 형식에 맞지 않는 곳은 하나에서 멈추지 않고 모두 모아,
-    파일 경로와 함께 알린다.
+    `cycles check` reads every YAML file under the F directory, including its subdirectories. One
+    file is a list of Fs. It does not stop at the first format problem. It collects all of them and
+    reports them with their file paths.
   expectations:
-    - input: 형식에 맞는 F 파일만 있는 저장소에서 `cycles check`를 돌린다
-      output: 종료 코드 0. 읽은 F의 수를 알린다
+    - input: Run `cycles check` in a repository that has only F files in a valid format
+      output: Exit code 0. Reports the number of Fs read
       case: check_passes_valid_features
       runner: node
-    - input: 필수 필드가 빠진 F와 식별자의 형식이 틀린 F가 서로 다른 파일에 있다
-      output: 종료 코드 1. 두 문제를 모두, 각각의 파일 경로와 함께 알린다
+    - input: An F with a missing required field and an F whose ID has an invalid format are in different files
+      output: Exit code 1. Reports both problems, each with its own file path
       case: check_reports_every_format_problem
       runner: node
-    - input: F 파일이 하위 디렉터리에 있다
-      output: 그 파일의 F도 읽는다
+    - input: An F file is in a subdirectory
+      output: Reads the Fs in that file too
       case: check_reads_nested_feature_files
       runner: node
-    - input: YAML로 읽을 수 없는 파일이 있다
-      output: 종료 코드 1. 그 파일의 경로를 알린다
+    - input: There is a file that cannot be read as YAML
+      output: Exit code 1. Reports the path of that file
       case: check_rejects_unreadable_yaml
       runner: node
-    - input: F에 정해지지 않은 필드가 있다
-      output: 종료 코드 1. 그 필드의 이름을 알린다
+    - input: An F has a field that is not defined
+      output: Exit code 1. Reports the name of that field
       case: check_rejects_unknown_field
       runner: node
-    - input: 근거 RFC가 겹치거나 정수가 아니다. 예시가 목록이 아니고, 참고가 문자열이 아니고, 링크가 문자열의 목록이 아니다
-      output: 종료 코드 1. 틀린 필드를 모두 알린다
+    - input: The RFC numbers contain a duplicate or a value that is not an integer. The examples are not a list, the notes are not a string, and the links are not a list of strings
+      output: Exit code 1. Reports every wrong field
       case: check_rejects_loose_field_types
       runner: node
 
 - id: F-FEATURE-002
-  title: 식별자와 케이스 이름은 겹치지 않는다
+  title: IDs and case names are unique
   rfc: [1, 15]
   scope: [src/domain, src/cli]
   description: >-
-    F의 식별자는 모든 F 파일을 통틀어 하나다. 케이스 이름 하나는 F 하나의 기대 하나에만 속한다.
-    겹치면 `cycles check`가 실패하고, 겹친 이름과 그것이 나온 곳을 모두 알린다.
+    The ID of an F is unique across all F files. A case name belongs to exactly one expectation of
+    exactly one F. If there is a duplicate, `cycles check` fails and reports the duplicate name and
+    every place where it appears.
   expectations:
-    - input: 같은 식별자의 F가 두 파일에 있다
-      output: 종료 코드 1. 식별자와 두 파일의 경로를 알린다
+    - input: Fs with the same ID are in two files
+      output: Exit code 1. Reports the ID and the paths of both files
       case: check_rejects_duplicate_feature_id
       runner: node
-    - input: 한 F의 기대 2개가 같은 케이스 이름을 적었다
-      output: 종료 코드 1. F의 식별자와 케이스 이름을 알린다
+    - input: Two expectations of one F state the same case name
+      output: Exit code 1. Reports the ID of the F and the case name
       case: check_rejects_duplicate_case_in_feature
       runner: node
-    - input: 서로 다른 F 2개가 같은 케이스 이름을 적었다
-      output: 종료 코드 1. 케이스 이름과 두 F의 식별자를 알린다
+    - input: Two different Fs state the same case name
+      output: Exit code 1. Reports the case name and the IDs of both Fs
       case: check_rejects_case_shared_by_features
       runner: node
 
 - id: F-FEATURE-003
-  title: 기대마다 실행기를 가리킨다
+  title: Every expectation names a runner
   rfc: [7, 10, 15, 18, 20, 25]
   scope: [src/parse, src/domain]
   description: >-
-    F의 기대는 케이스 이름과 실행기 이름으로 테스트에 묶인다. 실행기 이름은 F 파일의 F에도
-    전환 목록의 목표에도 반드시 적는다. F 파일의 케이스에 적힌 실행기는 설정의 실행기 목록에
-    있어야 한다. 목표의 케이스는 아직 돌리지 않으므로 그 실행기가 설정에 있는지 보지 않는다.
+    An expectation of an F is bound to a test by a case name and a runner name. The runner name is
+    always required, both in the Fs in the F files and in the targets in the pending list. The
+    runner written for a case in an F file must be in the list of runners in the configuration. The
+    cases of a target are not run yet, so whether their runner is in the configuration is not
+    checked.
   expectations:
-    - input: 기대에 실행기 이름이 없다
-      output: 종료 코드 1. F의 식별자와 케이스 이름을 알린다
+    - input: An expectation has no runner name
+      output: Exit code 1. Reports the ID of the F and the case name
       case: check_rejects_expectation_without_runner
       runner: node
-    - input: 기대가 설정에 없는 실행기 이름을 적었다
-      output: 종료 코드 1. F의 식별자, 케이스 이름, 실행기 이름을 알린다
+    - input: An expectation states a runner name that is not in the configuration
+      output: Exit code 1. Reports the ID of the F, the case name and the runner name
       case: check_rejects_unknown_runner
       runner: node
-    - input: 전환 목록의 목표가 설정에 없는 실행기 이름을 적었다
-      output: 문제 삼지 않는다. 종료 코드 0
+    - input: A target in the pending list states a runner name that is not in the configuration
+      output: Not treated as a problem. Exit code 0
       case: check_ignores_runner_of_cases_not_yet_required
       runner: node
 
 - id: F-FEATURE-004
-  title: 통과해야 하는 케이스의 이름은 실행기의 테스트 파일에 있다
+  title: The names of cases that must pass are in the runner's test files
   rfc: [10, 15, 18, 20, 25]
   scope: [src/parse, src/domain, src/cli]
   description: >-
-    실행기에 테스트 파일의 경로가 적혀 있으면, 그 실행기로 돌리는 F 파일의 케이스는 이름이 그 파일
-    가운데 하나에 글자 그대로 있어야 한다. 더 긴 이름의 일부로만 나오는 것은 세지 않는다. 없으면
-    `cycles check`가 실패하고 F의 식별자와 케이스 이름을 알린다. 목표에만 있는 케이스는 아직 돌리지
-    않으므로 확인하지 않는다. 경로가 적혀 있지 않은 실행기의 케이스는 확인하지 않는다.
+    If a runner lists the paths of its test files, the name of every case in the F files that is run
+    with that runner must appear letter for letter in one of those files. An appearance only as part
+    of a longer name does not count. If the name is missing, `cycles check` fails and reports the ID
+    of the F and the case name. A case that is only in a target is not run yet, so it is not
+    checked. The cases of a runner that lists no paths are not checked.
   expectations:
-    - input: 실행기에 테스트 파일의 경로가 적혀 있고, 통과해야 하는 케이스의 이름이 그 파일 어디에도 없다
-      output: 종료 코드 1. F의 식별자와 케이스 이름을 알린다
+    - input: A runner lists the paths of its test files, and the name of a case that must pass is in none of those files
+      output: Exit code 1. Reports the ID of the F and the case name
       case: check_rejects_case_missing_from_files
       runner: node
-    - input: 케이스 이름이 파일에서 더 긴 이름의 일부로만 나온다
-      output: 없는 것으로 본다. 종료 코드 1
+    - input: A case name appears in the files only as part of a longer name
+      output: Treated as missing. Exit code 1
       case: check_matches_whole_case_name
       runner: node
-    - input: 적용된 계약에는 없고 전환 목록의 목표에만 있는 케이스가 실행기의 파일에 없다
-      output: 문제 삼지 않는다. 종료 코드 0
+    - input: A case that is not in the applied contract but only in the target in the pending list is not in the runner's files
+      output: Not treated as a problem. Exit code 0
       case: check_ignores_cases_not_yet_required
       runner: node
-    - input: 적용된 계약과 목표에 함께 적힌 케이스가 실행기의 파일에 없다
-      output: 종료 코드 1. F의 식별자와 케이스 이름을 알린다
+    - input: A case that is written in both the applied contract and the target is not in the runner's files
+      output: Exit code 1. Reports the ID of the F and the case name
       case: check_requires_applied_case_even_if_in_target
       runner: node
-    - input: 실행기에 테스트 파일의 경로가 없다
-      output: 그 실행기의 케이스는 확인하지 않는다. 종료 코드 0
+    - input: A runner has no paths of test files
+      output: The cases of that runner are not checked. Exit code 0
       case: check_skips_runner_without_files
       runner: node
   related: [F-FEATURE-003]

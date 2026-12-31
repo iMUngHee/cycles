@@ -1,662 +1,662 @@
-# Cycles 프로토콜
+# The Cycles Protocol
 
-상태: 초안. 파일의 정확한 형식은 [스키마 문서](schema.md)에, 규칙마다의 선례는 [선행 사례](prior-art.md)에, 규칙의 조합을 확인한 방법은 [모델 검사](verification.md)에 있다.
+Status: draft. The exact file formats are in the [schema document](schema.md), the precedents for each rule in [prior art](prior-art.md), and the way the combination of rules was checked in [model checking](verification.md).
 
-Cycles는 에이전트가 코드를 쓰는 팀을 위한 개발 방법론이다. 사람은 코드 줄 대신 시스템이 계속 지킬 동작을 리뷰하고, 그 동작이 지켜지는지는 테스트가 확인한다. 이름이 복수형인 이유는 리뷰 사이클이 둘이기 때문이다.
+Cycles is a development methodology for teams whose code is written by agents. Instead of lines of code, people review the behavior that the system will keep, and tests check that it is kept. The name is plural because there are two review cycles.
 
-- **스펙 리뷰 사이클**: 무엇을 보장할지 승인한다.
-- **구현 리뷰 사이클**: 그 보장을 지켰는지 검증한다.
+- **Spec review cycle**: approves what to guarantee.
+- **Implementation review cycle**: verifies that the guarantee was kept.
 
-이 문서는 어느 저장소에서든 같아야 하는 규칙만 다룬다. 저장소마다 달라도 되는 것은 [12장](#12-저장소-정책으로-정하는-것)에 따로 적었다. 규칙을 검사하는 CLI의 사용법은 별도 문서에서 다룬다.
+This document covers only the rules that must be the same in every repository. What may differ from one repository to another is listed separately in [section 12](#12-what-repository-policy-decides). How to use the CLI that checks the rules is covered in a separate document.
 
-## 1. 원칙
+## 1. Principles
 
-1. 승인이 구현보다 앞선다. 기대 동작에 합의한 뒤에 구현한다.
-2. 스펙과 구현은 같은 변경 요청에서 함께 바뀌지 않는다.
-3. 적용된 계약의 테스트는 깨지지 않는다. 깨져야 한다면 그 사실을 승인받아 기록한다.
-4. 남은 일은 사람이 고치는 상태값이 아니라 저장소의 내용에서 구한다.
-5. 계약은 사람이 알아야 할 수준의 동작만 다룬다. 그 밖의 동작은 평소의 단위 테스트와 E2E 테스트가 맡는다.
+1. Approval comes before implementation. Implement after the expected behavior is agreed on.
+2. Spec and implementation do not change together in the same change request.
+3. The tests of an applied contract do not break. If they have to break, that fact is approved and recorded.
+4. The remaining work is derived from the contents of the repository, not from a status value that people update.
+5. Contracts cover only behavior at the level that people need to know. Ordinary unit tests and E2E tests take care of all other behavior.
 
-## 2. 용어
+## 2. Terms
 
-| 용어        | 뜻                                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 원본 안건   | 변경이 필요하다는 요청과 최초 맥락. 회의, 이슈, 문의, 장애 보고 등                                                       |
-| RFC         | 어떤 정책을 왜 바꾸는지 적은 제안                                                                                        |
-| F           | 기능 계약. 시스템이 계속 지키기로 한 동작 하나. 저장소의 YAML 파일에 적는다                                              |
-| 계약 필드   | F에서 계약의 내용을 이루는 필드. 설명, 예상 입력과 출력, 필수 케이스 이름, 범위                                          |
-| F 해시      | 계약 필드의 내용으로 계산한 해시. 두 F가 같은 계약인지 비교하고, RFC와 티켓에서 F의 리비전을 가리킬 때 쓴다              |
-| 필수 케이스 | F의 예상 입출력마다 하나씩 있는 테스트. F에 이름이 적혀 있다                                                             |
-| 목표        | 승인됐지만 아직 구현되지 않은 계약. 전환 목록에 있다                                                                     |
-| 전환 목록   | 목표와, 종료할 F의 식별자를 담는 파일. 여기에 오른 식별자는 F 파일에 전환 표시가 있다                                    |
-| 전환 표시   | F 파일의 F에 적는 `pending: true`. 그 식별자가 전환 목록에 올라 있다는 표시다                                            |
-| 전환 중     | 식별자가 전환 목록에 올라 있는 것. 새로 승인된 F, 계약이 바뀌는 F, 종료를 기다리는 F가 여기에 든다                       |
-| 갭          | 전환 중인 F에서, 목표와 적용된 계약 사이의 차이. 티켓이 메우는 대상이다                                                  |
-| 적용됨      | F 파일에 계약이 있고 전환 목록에 없는 것. 그 뒤에 케이스가 깨져 예외가 걸려 있을 수는 있다                               |
-| 승격        | 목표의 케이스가 모두 통과해, 목표를 F 파일로 옮기고 전환 목록에서 빼는 것                                                |
-| 티켓        | 갭을 메우는 작업 단위                                                                                                    |
-| 변경 요청   | 리뷰를 거쳐 브랜치에 합쳐지는 변경의 단위. GitHub의 풀 리퀘스트, GitLab의 머지 리퀘스트, Gerrit의 변경이 여기에 해당한다 |
-| 스펙 변경   | F를 바꾸는 변경 요청. 스펙 리뷰의 대상                                                                                   |
-| 구현 변경   | 제품 코드와 테스트를 바꾸는 변경 요청. 구현 리뷰의 대상. 티켓을 구현하는 것과 계약 안에서의 작은 변경을 모두 포함한다    |
-| 대상 브랜치 | 변경 요청이 향하는 브랜치                                                                                                |
-| 기준 브랜치 | 스펙 변경과 구현 변경이 평소에 향하는 브랜치. 저장소 설정으로 정한다                                                     |
-| 머지 후보   | 대상 브랜치의 최신 상태와 변경 요청을 합친 결과. 검증은 여기서 한다                                                      |
+| Term                  | Meaning                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Original request      | The request that says a change is needed, with its first context: a meeting, an issue, an inquiry, an incident report and so on                                                    |
+| RFC                   | A proposal that says which policy changes and why                                                                                                                                  |
+| F                     | A feature contract: one behavior that the system has committed to keep. It is written in a YAML file in the repository                                                             |
+| Contract fields       | The fields that make up the content of the contract in an F: description, expected input and output, names of required cases, scope                                                |
+| F hash                | A hash computed from the content of the contract fields. It is used to compare whether two Fs are the same contract, and to point to a revision of an F from an RFC or a ticket    |
+| Required case         | A test, one for each expected input and output of an F. Its name is written in the F                                                                                               |
+| Target                | A contract that is approved but not yet implemented. It is in the pending list                                                                                                     |
+| Pending list          | The file that holds the targets and the IDs of the Fs to retire. An ID on this list has a pending marker in the F file                                                             |
+| Pending marker        | The `pending: true` written on an F in an F file. It says that the ID is on the pending list                                                                                       |
+| Pending               | The ID is on the pending list. This covers a newly approved F, an F whose contract is changing, and an F awaiting retirement                                                       |
+| Gap                   | For a pending F, the difference between the target and the applied contract. This is what tickets close                                                                            |
+| Applied               | The contract is in the F file and the F is not on the pending list. A case may have broken since then and be covered by an exception                                               |
+| Promotion             | All cases of the target pass, so the target is moved to the F file and taken off the pending list                                                                                  |
+| Ticket                | A unit of work that closes a gap                                                                                                                                                   |
+| Change request        | A unit of change that is merged into a branch after review: a pull request on GitHub, a merge request on GitLab, a change in Gerrit                                                |
+| Spec change           | A change request that changes an F. It goes through spec review                                                                                                                    |
+| Implementation change | A change request that changes product code and tests. It goes through implementation review. It includes both the implementation of a ticket and small changes within the contract |
+| Target branch         | The branch that a change request is aimed at                                                                                                                                       |
+| Integration branch    | The branch that spec changes and implementation changes are normally aimed at. The repository's configuration sets it                                                              |
+| Merge candidate       | The result of combining the latest state of the target branch with the change request. Verification happens here                                                                   |
 
-## 3. 기록물과 저장 위치
+## 3. Records and where they live
 
-| 기록        | 위치                              | 역할                                                                      |
-| ----------- | --------------------------------- | ------------------------------------------------------------------------- |
-| 원본 안건   | 어디든                            | RFC가 출처로 연결한다. 이후 변경마다 고칠 필요는 없다                     |
-| RFC         | 저장소가 정한다 (예: 이슈 트래커) | 기존 계약, 대안, 새 기대 동작, 검증 기준을 논의한다                       |
-| 티켓        | 저장소가 정한다 (예: 이슈 트래커) | 대상 F와 그 F 해시, 범위, 수용 조건을 적는다. 담당자와 상태도 여기에 둔다 |
-| F           | Git                               | 승인된 계약. 근거 RFC를 번호로 가리킨다                                   |
-| 필수 케이스 | Git                               | 실행 가능한 테스트. F가 케이스 이름과 실행기 이름으로 가리킨다            |
-| 전환 목록   | Git                               | 승인됐지만 아직 구현되지 않은 목표와, 종료할 F의 식별자                   |
-| 예외 목록   | Git                               | 승인받아 깨진 채로 둔 필수 케이스                                         |
+| Record           | Location                                            | Role                                                                                                                        |
+| ---------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Original request | Anywhere                                            | The RFC links to it as its source. It does not have to be updated with every later change                                   |
+| RFC              | Up to the repository (for example an issue tracker) | Discusses the existing contract, the alternatives, the new expected behavior and the verification criteria                  |
+| Ticket           | Up to the repository (for example an issue tracker) | States the F concerned and its F hash, the scope and the acceptance criteria. The assignee and the status are kept here too |
+| F                | Git                                                 | The approved contract. It points to the RFCs it is based on by number                                                       |
+| Required case    | Git                                                 | An executable test. The F points to it by case name and runner name                                                         |
+| Pending list     | Git                                                 | The targets that are approved but not yet implemented, and the IDs of the Fs to retire                                      |
+| Exception list   | Git                                                 | The required cases that are left broken with approval                                                                       |
 
-작성 순서는 **원본 안건 → RFC → F → 티켓**이다. 구현의 근거는 거꾸로 **구현 변경 → 티켓 → F → RFC → 원본 안건** 순서로 추적한다. RFC 하나가 여러 F를 바꿀 수 있고, F 하나는 여러 RFC를 거치며 바뀐다.
+They are written in the order **original request → RFC → F → ticket**. The grounds for an implementation are traced the other way, **implementation change → ticket → F → RFC → original request**. One RFC can change several Fs, and one F changes through several RFCs.
 
-도구는 저장소에 체크아웃된 F와 그 F에 묶인 테스트의 실행 결과만으로 판정한다. 브랜치를 비교하지 않고, RFC와 티켓은 읽지 않는다. 그래서 RFC와 티켓을 어디에 두는지는 프로토콜이 정하지 않는다. RFC를 Git에 파일로 두는 저장소도 있을 수 있다. 그 파일은 F 파일이 아니므로, F를 바꾸는 스펙 변경과 같은 변경 요청에 넣을 수 없다 ([7.1](#71-변경의-종류와-바꿀-수-있는-것)).
+The tool judges only from the Fs checked out in the repository and the results of running the tests bound to them. It does not compare branches, and it does not read RFCs or tickets. That is why the protocol does not say where RFCs and tickets are kept. A repository may keep its RFCs as files in Git. Such a file is not an F file, so it cannot go into the same change request as the spec change that changes the F ([7.1](#71-kinds-of-change-and-what-each-may-touch)).
 
-## 4. 두 리뷰 사이클
+## 4. The two review cycles
 
 ```mermaid
 flowchart TD
-    Raw["원본 안건"] --> Proposal
+    Raw["Original request"] --> Proposal
 
-    subgraph Spec["스펙 리뷰 사이클"]
-        Proposal["RFC · 영향받는 F와 기준 F 해시 명시"] --> SpecChange["스펙 변경 · 전환 목록에 목표를 올림"]
-        SpecChange --> Policy{"정책과 기대 동작 승인?"}
-        Policy -->|기준 변경 또는 정책 충돌| Proposal
-        Policy -->|머지| Target["목표 갱신 · 갭 발생"]
+    subgraph Spec["Spec review cycle"]
+        Proposal["RFC · names the affected Fs and their baseline F hashes"] --> SpecChange["Spec change · puts targets on the pending list"]
+        SpecChange --> Policy{"Policy and expected behavior approved?"}
+        Policy -->|baseline changed or policies conflict| Proposal
+        Policy -->|merge| Target["Target updated · gap opens"]
     end
 
-    Target --> Gap["갭을 티켓으로 나눔"]
+    Target --> Gap["Gap split into tickets"]
     Gap --> Code
 
-    subgraph Implementation["구현 리뷰 사이클"]
-        Code["티켓 구현 · 구현 변경"] --> Gate{"머지 후보의 계약 검증"}
-        Gate -->|통과해야 하는 케이스 실패| Code
-        Gate -->|통과 · 일부 작업 완료| Partial["부분 머지 · 전환 목록 유지"]
-        Partial -->|남은 티켓 처리| Code
-        Gate -->|목표의 케이스까지 통과| Applied["머지 · 승격"]
+    subgraph Implementation["Implementation review cycle"]
+        Code["Ticket implemented · implementation change"] --> Gate{"Contracts verified on the merge candidate"}
+        Gate -->|a case that must pass fails| Code
+        Gate -->|passes · part of the work done| Partial["Partial merge · pending list unchanged"]
+        Partial -->|work on the remaining tickets| Code
+        Gate -->|the cases of the target pass too| Applied["Merge · promotion"]
     end
 
-    Code -. 정책 변경이 필요함 .-> Proposal
+    Code -. policy has to change .-> Proposal
 ```
 
-| 단계      | 스펙 리뷰 사이클                                          | 구현 리뷰 사이클                                                     |
-| --------- | --------------------------------------------------------- | -------------------------------------------------------------------- |
-| 시작      | 원본 안건을 RFC로 올리고 영향받는 F를 찾는다              | 승인된 F와 갭으로 티켓을 만든다                                      |
-| 리뷰 대상 | 정책, 예외, 기존 F와의 조합, 기대 동작                    | 티켓 수행 여부, 새 필수 케이스, 실행 증거                            |
-| 되돌림    | 기준이 바뀌거나 정책이 충돌하면 제안을 고쳐 다시 리뷰한다 | 계약을 못 지키면 고쳐서 다시 검증한다. 정책을 바꿔야 하면 RFC로 간다 |
-| 완료      | 스펙 변경의 머지로 목표가 전환 목록에 오른다              | 머지 후보 검증 통과로 목표가 F 파일로 옮겨지고 전환 목록에서 빠진다  |
+| Stage        | Spec review cycle                                                                    | Implementation review cycle                                                                              |
+| ------------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Start        | Turn the original request into an RFC and find the affected Fs                       | Create tickets from the approved F and the gap                                                           |
+| Under review | The policy, its exceptions, how it combines with existing Fs, the expected behavior  | Whether the ticket was carried out, the new required cases, evidence from running it                     |
+| Sent back    | When the baseline changes or policies conflict, revise the proposal and review again | When the contract is not kept, fix and verify again. When the policy has to change, go to an RFC         |
+| Done         | Merging the spec change puts the target on the pending list                          | When the merge candidate passes verification, the target moves to the F file and leaves the pending list |
 
-## 5. F 명세
+## 5. Specifying an F
 
-### 5.1 F로 적는 것
+### 5.1 What to write as an F
 
-F는 사용자가 관찰하거나 다른 모듈이 의존하는 보장을 하나씩 적는다. 다음 조건을 모두 만족해야 한다.
+Each F states one guarantee that users observe or that other modules depend on. It must meet all of these conditions.
 
-- 사람이 알고 있어야 할 수준의 동작이다.
-- 같은 입력과 상태에서 늘 같은 결과가 나온다.
-- 테스트로 확인할 수 있는 경계가 있다.
+- It is behavior at a level that people need to know.
+- The same input and state always give the same result.
+- It has a boundary that a test can check.
 
-F로 적지 않는 것:
+What not to write as an F:
 
-- 실행마다 달라지는 출력의 품질. 예: 생성 모델이 만든 답변의 내용
-- 계약 안에서 고를 수 있는 세부. 예: 버튼 호버의 그림자 값
-- 배포나 적용의 절차. 예: 순서가 있는 스키마 변경 작업
-- 구현 세부. 함수 구조, 내부 도우미
+- The quality of output that differs from run to run. Example: the content of an answer produced by a generative model
+- Details that can be chosen freely within the contract. Example: the shadow values of a button's hover state
+- Procedures for deployment or rollout. Example: a schema migration with ordered steps
+- Implementation details: function structure, internal helpers
 
-F로 적지 않은 동작이 검증 없이 남는 것은 아니다. 단위 테스트, E2E 테스트, 구조 검사는 Cycles와 별개로 계속 있어야 한다.
+Behavior that is not written as an F does not go unverified. Unit tests, E2E tests and structural checks must continue to exist, independently of Cycles.
 
-### 5.2 필드
+### 5.2 Fields
 
-F의 필드는 세 부류다.
+The fields of an F fall into three groups.
 
-| 구분      | 필드                                                   | 계약의 내용인가 | 바꿀 수 있는 변경                                              |
-| --------- | ------------------------------------------------------ | --------------- | -------------------------------------------------------------- |
-| 계약 필드 | 설명, 예상 입력과 출력, 필수 케이스 이름, 범위         | 예              | 목표는 스펙 변경. F 파일의 계약은 승격                         |
-| 식별 필드 | 식별자, 제목, 근거 RFC 번호                            | 아니오          | 식별자는 바꾸지 않는다. 제목과 근거 RFC는 스펙 변경, 구현 변경 |
-| 자유 필드 | 사용 예시, 구현 설명, 참고 링크, 연관된 F, 실행기 이름 | 아니오          | 스펙 변경, 구현 변경                                           |
+| Group           | Fields                                                                         | Part of the contract? | Changes that may touch them                                                             |
+| --------------- | ------------------------------------------------------------------------------ | --------------------- | --------------------------------------------------------------------------------------- |
+| Contract fields | Description, expected input and output, names of required cases, scope         | Yes                   | For a target, a spec change. For a contract in an F file, promotion                     |
+| Identity fields | ID, title, numbers of the RFCs it is based on                                  | No                    | The ID never changes. The title and the RFC numbers: spec change, implementation change |
+| Free fields     | Usage examples, implementation notes, reference links, related Fs, runner name | No                    | Spec change, implementation change                                                      |
 
-F는 YAML로 적는다. F를 파일에 어떻게 나눠 담는지는 저장소가 정한다. F마다 파일을 따로 둬도 되고 레이어나 영역별로 묶어도 된다. F 하나의 형태를 보이기 위한 예시다.
+An F is written in YAML. The repository decides how Fs are divided among files. Each F may have its own file, or Fs may be grouped by layer or area. The following example shows the shape of a single F.
 
 ```yaml
 id: F-ORDER-001
-title: 같은 재시도 키의 주문은 한 번만 만든다
+title: Orders with the same retry key are created only once
 rfc: [14, 21]
 scope: [order, payment]
 description: >-
-  같은 재시도 키로 들어온 주문 요청은 주문과 결제를 한 번씩만 만든다.
+  Order requests that carry the same retry key create one order and one payment.
 expectations:
-  - input: 같은 재시도 키로 주문 요청을 2번 보낸다
-    output: 주문 1건, 결제 1건. 두 번째 응답은 첫 번째와 같다
+  - input: Send an order request 2 times with the same retry key
+    output: 1 order, 1 payment. The second response is the same as the first
     case: test_retry_creates_one_order
     runner: unit
-  - input: 보존 기간이 지난 재시도 키로 요청한다
-    output: 새 주문으로 처리한다
+  - input: Send a request with a retry key that is past its retention period
+    output: Handled as a new order
     case: test_expired_key_creates_new_order
     runner: unit
 examples: []
 notes: ""
 ```
 
-예상마다 케이스 이름과 실행기 이름을 적는다. 실행기는 그 케이스를 돌리는 명령의 이름이고, 명령 자체는 저장소 설정에 있다 ([8.3](#83-케이스의-실행)). 실행기 이름은 계약이 아니다. 테스트 도구를 바꾸는 것은 지킬 동작이 바뀐 것이 아니다.
+Every expectation states a case name and a runner name. The runner is the name of the command that runs the case, and the command itself is in the repository's configuration ([8.3](#83-running-cases)). The runner name is not part of the contract. Switching test tools does not change the behavior to keep.
 
-필수 케이스 하나는 F 하나에만 속한다. 여러 F가 같은 케이스를 함께 쓰지 않는다. 여러 기능이 얽힌 동작은 그 자체를 F 하나로 적고, 얽힌 F의 식별자를 연관된 F로 적어 둔다. 연관된 F는 계약이 아니다. 그 F를 바꿀 때 함께 봐야 하는 F를 알려 줄 뿐이다. 테스트의 본문은 공용 코드로 나눠 써도 된다. 케이스의 소유를 다른 F로 옮길 때는 새 F에 새 케이스 이름을 쓴다.
+A required case belongs to exactly one F. Several Fs do not share a case. Behavior in which several features are entangled is written as an F of its own, and the IDs of the entangled Fs are listed as its related Fs. Related Fs are not part of the contract. They only tell which Fs to look at when this F changes. The bodies of tests may share common code. When ownership of a case moves to another F, the new F uses a new case name.
 
-### 5.3 F 해시
+### 5.3 The F hash
 
-F 해시는 계약 필드의 내용으로 계산하고, 두 F를 비교하거나 F의 리비전을 가리킬 때 쓴다.
+The F hash is computed from the content of the contract fields. It is used to compare two Fs or to point to a revision of an F.
 
-- 두 F가 같은 계약인지 비교한다. 변경 요청이 계약을 바꿨는지를 리뷰에서 이것으로 확인한다. 도구는 F마다 해시를 찍어 준다.
-- RFC와 티켓에서 F의 리비전을 가리킨다. "이 제안은 이 해시의 F를 기준으로 한다"처럼 쓴다.
+- It compares whether two Fs are the same contract. Review uses it to check whether a change request changed a contract. The tool prints the hash of each F.
+- It points to a revision of an F from an RFC or a ticket, as in "this proposal is based on the F with this hash".
 
-해시는 저장소의 파일에 저장하지 않는다. 필요할 때 F에서 계산한다.
+The hash is not stored in any file of the repository. It is computed from the F when needed.
 
-- Git 이력과 파일 배치에 무관하다. 스쿼시 머지, 체리픽, 브랜치 차이, F를 다른 파일로 옮기는 것, 얕은 복제에 영향받지 않는다.
-- 계약 필드가 아닌 필드를 고쳐도 해시가 바뀌지 않는다. 제목이나 구현 설명을 다듬는 것은 계약의 변경이 아니다.
-- 들여쓰기나 키 순서를 바꿔도 해시가 같다. 예상 입력과 출력은 글자 그대로 넣고, 설명은 연속된 공백을 하나로 접는다. 출력의 공백 개수가 계약의 일부일 수 있기 때문이다.
+- It does not depend on Git history or file layout. Squash merges, cherry-picks, differences between branches, moving an F to another file and shallow clones do not affect it.
+- Editing a field that is not a contract field does not change the hash. Polishing a title or an implementation note is not a change of contract.
+- Changing the indentation or the order of keys gives the same hash. Expected input and output go in letter for letter, while in the description consecutive whitespace is collapsed into one space. This is because the number of spaces in an output can be part of the contract.
 
-세부는 [스키마 문서](schema.md) 3장에 있다.
+The details are in section 3 of the [schema document](schema.md).
 
-### 5.4 F의 상태
+### 5.4 States of an F
 
-F에는 저장하는 상태값이 없다. 상태는 F 파일과 전환 목록에서 구한다.
+An F has no stored status value. Its state is derived from the F file and the pending list.
 
-F 파일은 지금 코드가 지키는 계약을 담는다. 거기 적힌 케이스는 모두 통과해야 한다. 승인됐지만 아직 구현되지 않은 계약은 목표라고 부르고, 전환 목록에 적는다. 전환 목록에 오른 식별자는 F 파일에 전환 표시(`pending: true`)가 있다.
+The F file holds the contract that the code keeps now. All cases written there must pass. A contract that is approved but not yet implemented is called a target and is written in the pending list. An ID on the pending list has a pending marker (`pending: true`) in the F file.
 
-| F 파일                  | 전환 목록        | 상태              |
-| ----------------------- | ---------------- | ----------------- |
-| 계약이 있다             | 없음             | 적용됨            |
-| 전환 표시만 있다        | 목표가 있다      | 승인됨, 적용 없음 |
-| 계약과 전환 표시가 있다 | 목표가 있다      | 갭 있음           |
-| 계약과 전환 표시가 있다 | 종료 요청이 있다 | 종료 대기         |
+| F file                              | Pending list             | State                 |
+| ----------------------------------- | ------------------------ | --------------------- |
+| Has a contract                      | Not there                | Applied               |
+| Has only a pending marker           | Has a target             | Approved, not applied |
+| Has a contract and a pending marker | Has a target             | Gap open              |
+| Has a contract and a pending marker | Has a retirement request | Awaiting retirement   |
 
-통과해야 하는 케이스는 상태와 무관하게 F 파일의 계약에 적힌 케이스다. 계약을 바꾸는 중에도 F 파일에는 옛 계약이 그대로 있고, 그 케이스가 승격할 때까지 계속 통과해야 한다. 목표의 케이스는 아직 없어도 된다.
+The cases that must pass are the cases written in the contract in the F file, whatever the state. While a contract is being changed, the F file still holds the old contract, and its cases must keep passing until promotion. The cases of the target do not have to exist yet.
 
-새로 만든 F는 "승인됨, 적용 없음"에서 시작한다. F 파일에는 식별자와 전환 표시만 적고, 계약은 전환 목록의 목표에 적는다. 기존 코드에 F를 소급해 한꺼번에 만들지 않는다. 필요한 곳부터 하나씩 도입한다. 코드가 이미 그 동작을 하고 있다면 티켓은 필수 케이스를 더하는 일만 남는다.
+A newly created F starts as "approved, not applied". The F file has only its ID and the pending marker, and the contract is written as a target in the pending list. Do not write Fs for all existing code retroactively in one go. Introduce them one at a time, starting where they are needed. If the code already behaves that way, the only work left for the ticket is to add the required cases.
 
-## 6. RFC
+## 6. RFCs
 
-### 6.1 RFC가 필요한 변경
+### 6.1 Changes that need an RFC
 
-- 새 F를 만든다.
-- F의 계약 필드에 담긴 결정을 바꾼다.
-- F를 종료한다. 절차는 [6.6](#66-f의-종료)을 따른다.
+- Creating a new F.
+- Changing a decision held in the contract fields of an F.
+- Retiring an F. The procedure is in [6.6](#66-retiring-an-f).
 
-동작을 바꾸지 않고 검증만 강화하는 변경도 RFC로 다룬다. 이미 암묵적으로 하던 약속(지원하는 환경, 지원하는 버전)을 F로 올리는 경우가 그렇다. 새 F를 만드는 변경이기 때문이다.
+A change that does not alter behavior and only strengthens verification also goes through an RFC. An example is raising a promise that was already kept implicitly (a supported environment, a supported version) to an F. This is because it creates a new F.
 
-RFC 없이 진행하는 변경:
+Changes that proceed without an RFC:
 
-- F에 적히지 않은 동작의 변경
-- 공개 동작에 영향이 없는 버그 수정, 리팩터링, 성능 개선
-- 내부 도우미 추가
+- Changes to behavior that is not written in any F
+- Bug fixes, refactoring and performance improvements that do not affect public behavior
+- Adding internal helpers
 
-어떤 변경이 "사람이 알아야 할 수준"인지는 사람이 판단한다. 판단 기준을 구체적으로 두는 것은 저장소 정책이다.
+A person decides whether a change is at "the level that people need to know". Making the criteria for that decision concrete is repository policy.
 
-### 6.2 RFC에 적는 것
+### 6.2 What an RFC contains
 
-- 원본 안건의 출처
-- 영향받는 F와, 제안이 기준으로 삼은 F 해시
-- 기존 계약, 대안, 새 기대 동작, 검증 기준
-- 다른 RFC의 결정을 바꾼다면 어느 RFC의 어느 F 또는 조항을 대체하는지
+- The source of the original request
+- The affected Fs, and the F hashes that the proposal takes as its baseline
+- The existing contract, the alternatives, the new expected behavior, the verification criteria
+- If it changes a decision of another RFC, which F or clause of which RFC it replaces
 
-### 6.3 F 변경의 근거
+### 6.3 Grounds for changing an F
 
-F의 계약 필드를 바꾸는 스펙 변경은 근거 RFC를 가리킨다.
+A spec change that changes the contract fields of an F points to the RFC it is based on.
 
-| 경우                                                            | 처리                           |
-| --------------------------------------------------------------- | ------------------------------ |
-| 승인된 RFC의 결정 안에서 범위를 바로잡거나 빠진 케이스를 더한다 | 같은 RFC를 근거로 한 스펙 변경 |
-| 결정 자체가 바뀐다                                              | 후속 RFC와 스펙 변경           |
+| Case                                                                                 | What to do                          |
+| ------------------------------------------------------------------------------------ | ----------------------------------- |
+| Correcting the scope or adding a missing case within the decision of an approved RFC | A spec change based on the same RFC |
+| The decision itself changes                                                          | A follow-up RFC and a spec change   |
 
-판별 기준은 "이 F 변경을 정당화하는 RFC 조항을 가리킬 수 있는가"다. 이 판별은 스펙 리뷰에서 사람이 한다.
+The test is: "Can you point to the RFC clause that justifies this change to the F?" A person applies it in spec review.
 
-RFC 하나가 여러 F를 바꾼다면 그 변경을 스펙 변경 하나에 모두 담는다. 일부만 먼저 머지하면 나머지 결정이 승인된 것인지 알 수 없게 된다. 따로 승인할 수 있는 변경이라면 RFC도 나눈다.
+If one RFC changes several Fs, one spec change holds all of those changes. If only some were merged first, nobody could tell whether the remaining decisions are approved. If the changes can be approved separately, split the RFC as well.
 
-구현하다가 다른 범위가 걸리는 경우는 이렇게 처리한다. A에 대한 RFC가 승인된 뒤 구현 중에 C가 영향을 받는다고 하자.
+When the implementation runs into another area, handle it as follows. Suppose the RFC for A is approved and C turns out to be affected during implementation.
 
-| C의 상황                              | 처리                                                           |
-| ------------------------------------- | -------------------------------------------------------------- |
-| C의 코드만 바뀌고 C의 동작은 그대로다 | 문서 작업 없음. 티켓의 범위만 넓힌다                           |
-| C에 F가 아직 없다                     | 깨지는 계약이 없으므로 그대로 진행한다                         |
-| C의 적용된 F를 바꿔야 한다            | C에 대한 후속 RFC를 연다. 승인된 A의 RFC에 C를 덧붙이지 않는다 |
+| Situation of C                                                  | What to do                                                            |
+| --------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Only the code of C changes and the behavior of C stays the same | No paperwork. Just widen the scope of the ticket                      |
+| C has no F yet                                                  | No contract breaks, so carry on                                       |
+| An applied F of C has to change                                 | Open a follow-up RFC for C. Do not append C to the approved RFC for A |
 
-후속 RFC는 짧아도 된다. 기준이 되는 RFC, 영향받는 F, 바뀌는 동작이면 충분하다.
+A follow-up RFC may be short. The RFC it builds on, the affected Fs and the behavior that changes are enough.
 
-### 6.4 수명주기
+### 6.4 Lifecycle
 
-RFC에는 **제안의 검토 상태**와 **승인된 결정의 현재 효력**이 따로 있다.
+An RFC has a **review status of the proposal** and, separately, a **current effect of the approved decision**.
 
 ```mermaid
 flowchart TD
-    Draft["초안"] --> Review["리뷰 중"]
-    Review -->|기준 F 또는 전제 변경| Stale["재검토 필요"]
-    Stale -->|새 기준으로 제안 수정| Review
-    Draft -->|제안 회수| Withdrawn["철회"]
-    Review -->|제안 회수| Withdrawn
-    Review -->|합의 불가| Rejected["기각"]
-    Review -->|스펙 변경의 머지| Accepted["승인"]
+    Draft["Draft"] --> Review["In review"]
+    Review -->|baseline F or premise changed| Stale["Needs another look"]
+    Stale -->|proposal revised to the new baseline| Review
+    Draft -->|proposal withdrawn| Withdrawn["Withdrawn"]
+    Review -->|proposal withdrawn| Withdrawn
+    Review -->|no agreement possible| Rejected["Rejected"]
+    Review -->|spec change merged| Accepted["Approved"]
 
-    subgraph Effect["승인된 결정의 현재 효력"]
-        Active["유효"] -->|후속 RFC가 일부 결정 대체| Partial["일부 대체"]
-        Active -->|후속 RFC가 모든 결정 대체| Replaced["전체 대체"]
-        Partial -->|남은 결정도 대체| Replaced
+    subgraph Effect["Current effect of the approved decision"]
+        Active["In force"] -->|a follow-up RFC replaces some decisions| Partial["Partly replaced"]
+        Active -->|a follow-up RFC replaces all decisions| Replaced["Fully replaced"]
+        Partial -->|the remaining decisions are replaced too| Replaced
     end
 
     Accepted --> Active
 ```
 
-- RFC의 승인 시점은 그 RFC를 근거로 한 스펙 변경의 머지다.
-- 승인된 RFC의 본문은 고치지 않는다. 바꿀 것은 후속 RFC로 낸다.
-- 현재 효력은 후속 RFC가 적은 대체 관계에서 구한다. 이전 RFC의 상태를 따로 맞추지 않는다.
-- F의 내용이 바뀌었다는 사실만으로 이전 RFC 전체가 대체된 것은 아니다.
+- An RFC is approved at the moment the spec change based on it is merged.
+- The text of an approved RFC is not edited. What has to change goes into a follow-up RFC.
+- The current effect is derived from the replacements that follow-up RFCs state. The status of the earlier RFC is not updated separately.
+- The fact that the content of an F changed does not by itself mean that the whole earlier RFC was replaced.
 
-검토 상태와 효력은 사람이 읽는 표시다. 도구는 계산하지 않는다. 어떻게 표시하는지는 저장소 정책이다.
+Review status and effect are labels for people to read. The tool does not compute them. How to show them is repository policy.
 
-### 6.5 병렬 RFC
+### 6.5 Parallel RFCs
 
-같은 F를 바꾸는 RFC 둘을 동시에 리뷰할 수 있다. 먼저 머지된 쪽이 전환 목록에 목표를 올렸으면, 나중 쪽은 그 목표를 기준으로 다시 검토한다. 서로 다른 필드를 고쳤어도 정책의 뜻은 충돌할 수 있다.
+Two RFCs that change the same F may be reviewed at the same time. If the one merged first put a target on the pending list, the later one is reviewed again against that target. Even if they edit different fields, the meaning of the policies can conflict.
 
-이 확인은 스펙 변경의 리뷰어가 한다. RFC는 영향받는 F마다 기준을 적는다. 기준은 적용된 F 해시와, 전환 목록에 올라 있는 그 식별자의 항목(목표의 F 해시, 목표 없음, 종료 대기)이다. 리뷰어는 스펙 리뷰를 시작할 때 대상 브랜치의 지금 값과 대조한다. F 파일의 해시만 보면 다른 RFC가 먼저 올린 목표를 덮어쓰는 것을 놓친다. 두 RFC의 목표가 모두 전환 목록에 들어가면 같은 식별자의 목표가 2개가 되어 도구가 실패한다.
+The reviewer of the spec change makes this check. An RFC states a baseline for each affected F. The baseline is the applied F hash and the entry of that ID on the pending list (the F hash of the target, no target, or awaiting retirement). The reviewer compares it with the current values on the target branch when the spec review starts. Looking only at the hash of the F in the F file would miss that the spec change overwrites a target that another RFC put on the pending list first. If the targets of both RFCs end up in the pending list, there are 2 targets for the same ID and the tool fails.
 
-이 대조는 RFC를 쓰고 리뷰할 때의 일이다. 머지하는 순간에는 다른 확인을 한다. 스펙 변경은 스펙 리뷰가 본 대상 브랜치의 커밋 위에 fast-forward로 넣는다. 리뷰한 뒤 대상 브랜치에서 F 파일이나 전환 목록이 바뀌었으면 넣지 않고, 최신 커밋 위로 다시 만들어 스펙 리뷰를 다시 받는다 ([schema 7.3의 P5](schema.md#73-리뷰가-지키는-규칙)). Git이 충돌 없이 합쳤어도 마찬가지다. Git은 줄 단위로 합치므로 어느 리뷰도 보지 않은 목표를 만들 수 있다. 대상 브랜치가 움직였어도 F 파일과 전환 목록이 그대로면, 최신 커밋 위로 rebase해 다시 리뷰받지 않고 fast-forward로 넣는다. 단, rebase한 후보의 F 파일과 전환 목록이 리뷰한 후보와 같아야 한다. rebase는 리뷰 전에 병합하며 해결한 내용을 버릴 수 있다. 이 확인은 사람이 기억해서 하기보다 코드 호스팅의 보호 규칙(머지 전에 브랜치를 최신으로 유지하게 하는 설정, 새 커밋이 올라오면 기존 승인을 무효로 하는 설정)이나 머지에 쓰는 스크립트로 강제하는 것을 권한다. 그 설정은 스펙 파일이 아닌 변경에도 다시 승인을 요구하지만 P5를 어기지는 않는다. 후보가 바뀌었으므로 도구의 검사는 다시 돌린다.
+This comparison belongs to writing and reviewing the RFC. At the moment of merging, a different check applies. A spec change goes in as a fast-forward on top of the target branch commit that the spec review saw. If an F file or the pending list changed on the target branch after the review, the spec change does not go in. It is rebuilt on top of the latest commit and gets a new spec review ([P5 in schema 7.3](schema.md#73-rules-that-review-upholds)). This holds even when Git merged without a conflict. Git merges line by line, so it can produce a target that no review has seen. If the target branch moved but the F files and the pending list are unchanged, rebase onto the latest commit and fast-forward without another review. The F files and the pending list of the rebased candidate must then be the same as those of the reviewed candidate. A rebase can discard what was resolved by a merge before the review. Rather than relying on people to remember this check, we recommend enforcing it with the protection rules of the code host (the setting that requires a branch to be up to date before merging, the setting that dismisses existing approvals when a new commit arrives) or with the script used for merging. Those settings also ask for a new approval after changes to files that are not spec files, but that does not violate P5. Since the candidate has changed, the tool's checks are run again.
 
-### 6.6 F의 종료
+### 6.6 Retiring an F
 
-1. RFC가 종료하는 범위와 책임을 승인한다.
-2. 스펙 변경이 그 식별자를 전환 목록의 종료 요청에 올리고 F 파일에 전환 표시를 더한다. F는 "종료 대기"가 된다.
-3. 뒤따르는 구현 변경이 F 파일에서 그 F를 지우고 종료 요청과 그 F에 걸린 예외 항목을 지운다. 이것으로 케이스가 계약에서 풀린다.
+1. An RFC approves the scope and the responsibility of the retirement.
+2. A spec change puts the ID into the retirement requests of the pending list and adds a pending marker to the F file. The F becomes "awaiting retirement".
+3. A following implementation change deletes the F from the F file and deletes the retirement request and any exception entries for that F. This releases the cases from the contract.
 
-종료 대기 중에는 F 파일의 계약이 그대로 있고 그 케이스가 계속 통과해야 한다. 스펙 변경은 F 파일의 계약을 건드리지 않으므로, 스펙 변경만으로는 통과해야 하는 케이스가 줄지 않는다.
+While retirement is awaited, the contract stays in the F file and its cases must keep passing. A spec change does not touch the contract in the F file, so a spec change alone never reduces the cases that must pass.
 
-계약에서 풀린 테스트 코드는 지워도 되고 일반 테스트로 남겨도 된다. 도구는 테스트 코드가 지워졌는지 확인하지 않는다.
+Test code released from a contract may be deleted or kept as an ordinary test. The tool does not check whether the test code was deleted.
 
-적용된 적이 없는 F는 스펙 변경에서 목표와 전환 표시를 함께 빼면 끝난다. 종료한 식별자는 다시 쓰지 않는다.
+For an F that was never applied, it is enough for a spec change to remove the target together with the pending marker. The ID of a retired F is not used again.
 
-## 7. 변경의 경계
+## 7. Boundaries of a change
 
-이 장의 규칙은 변경 요청의 앞과 뒤를 비교해야 알 수 있다. 도구는 브랜치를 비교하지 않으므로, 스펙 리뷰와 구현 리뷰가 지킨다.
+The rules in this section can only be checked by comparing the state before and after a change request. The tool does not compare branches, so spec review and implementation review uphold them.
 
-### 7.1 변경의 종류와 바꿀 수 있는 것
+### 7.1 Kinds of change and what each may touch
 
-|                                                 | 스펙 변경                    | 구현 변경                              |
-| ----------------------------------------------- | ---------------------------- | -------------------------------------- |
-| 전환 목록에 목표나 종료 요청을 더하거나 고침    | 가능                         | 불가                                   |
-| 전환 목록에서 목표나 종료 요청을 뺌             | 철회와 취소                  | 승격과 종료 정리에 따르는 것만         |
-| F 파일의 전환 표시 (`id`와 `pending: true`)     | 전환 목록에 맞춰 더하고 뺀다 | 승격과 종료 정리에서 지운다            |
-| F 파일의 계약 필드. 계약을 가진 F의 추가와 삭제 | 불가                         | 승격과 종료 정리만                     |
-| F 파일의 제목, 근거 RFC, 자유 필드              | 가능                         | 가능                                   |
-| F 파일과 전환 목록이 아닌 모든 파일             | 불가                         | 가능                                   |
-| 필수 케이스 추가                                | 불가                         | 가능                                   |
-| 적용된 계약의 필수 케이스 수정·삭제             | 불가                         | [8.2](#82-필수-케이스의-보호)를 따른다 |
-| 예외 목록                                       | 불가                         | 가능 ([10장](#10-예외-기록))           |
+|                                                                            | Spec change                                 | Implementation change                            |
+| -------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------ |
+| Add or edit a target or retirement request on the pending list             | Allowed                                     | Not allowed                                      |
+| Remove a target or retirement request from the pending list                | Withdrawal and cancellation                 | Only as part of promotion and retirement cleanup |
+| Pending marker in the F file (`id` and `pending: true`)                    | Added and removed to match the pending list | Deleted in promotion and retirement cleanup      |
+| Contract fields in the F file. Adding or deleting an F that has a contract | Not allowed                                 | Only promotion and retirement cleanup            |
+| Title, RFC numbers and free fields in the F file                           | Allowed                                     | Allowed                                          |
+| All files other than F files and the pending list                          | Not allowed                                 | Allowed                                          |
+| Adding required cases                                                      | Not allowed                                 | Allowed                                          |
+| Editing or deleting required cases of an applied contract                  | Not allowed                                 | Follows [8.2](#82-protecting-required-cases)     |
+| Exception list                                                             | Not allowed                                 | Allowed ([section 10](#10-recording-exceptions)) |
 
-변경의 종류는 사람이 붙이는 표시가 아니라 바뀐 내용으로 정해진다. 전환 목록에 목표나 종료 요청을 더하거나, 고치거나, 승격이나 종료 정리 없이 빼는 변경 요청이 스펙 변경이다. 스펙 변경은 전환 목록과 F 파일의 전환 표시만 바꿀 수 있다. 나머지 변경 요청은 구현 변경이다. 구현 변경이 F 파일의 계약을 바꾸는 길은 승격과 종료 정리뿐이고, 승격으로 옮긴 F의 해시는 옮기기 전 목표의 해시와 같아야 한다. 비교는 정규화한 내용으로 한다. 키의 순서나 설명의 줄바꿈만 고친 것은 계약을 바꾼 것이 아니다. 전환 목록의 정확한 규칙은 [9.2](#92-전환-목록이-바뀌는-경우)에 있다.
+The kind of a change is determined by what changed, not by a label that a person attaches. A change request that adds or edits a target or a retirement request on the pending list, or removes one without promotion or retirement cleanup, is a spec change. A spec change may change only the pending list and the pending markers in the F files. Every other change request is an implementation change. The only ways for an implementation change to change a contract in an F file are promotion and retirement cleanup, and the hash of a promoted F must equal the hash of the target before the move. The comparison uses the normalized content. Editing only the order of keys or the line breaks of a description does not change the contract. The exact rules for the pending list are in [9.2](#92-when-the-pending-list-changes).
 
-식별자는 바꾸지 않는다.
+IDs never change.
 
-구현 변경은 한 종류다. 티켓이 있는 것과 없는 것을 프로토콜이 구분하지 않는다. 승격의 근거는 티켓이 아니라 필수 케이스의 통과이기 때문이다. 구현 변경에 티켓 연결을 요구할지는 저장소 정책이다.
+There is only one kind of implementation change. The protocol does not distinguish those with a ticket from those without. This is because what justifies a promotion is that the required cases pass, not that there is a ticket. Whether an implementation change must link to a ticket is repository policy.
 
-### 7.2 분리하는 이유
+### 7.2 Why they are separate
 
-스펙과 구현이 한 변경 요청에 있으면 사이클이 하나가 된다.
+If spec and implementation are in one change request, the two cycles become one.
 
-- 구현이 같이 올라오면 스펙은 그 코드의 설명이 되고, 리뷰는 다시 코드를 향한다.
-- 구현에 맞춰 계약을 고치는 변경과 정상적인 변경을 구분할 수 없게 된다. 에이전트가 규칙과 테스트를 함께 바꾸면 검사는 통과하고 동작이 바뀐 사실은 드러나지 않는다.
-- 스펙이 구현 없이 서 있어야 티켓을 누구나 집어 갈 수 있다.
+- When the implementation arrives together with the spec, the spec turns into a description of that code, and the review goes back to looking at code.
+- A change that edits the contract to fit the implementation can no longer be told apart from a legitimate one. If an agent changes the rule and the test together, the checks pass and the change in behavior stays hidden.
+- The spec has to stand without an implementation so that anyone can pick up the ticket.
 
-### 7.3 분리 안에서 허용하는 것
+### 7.3 What the separation still allows
 
-분리 대상은 승인과 머지다. 탐색은 막지 않는다.
+What is separated is approval and merging. Exploration is not restricted.
 
-- 미리 해 본 구현은 브랜치로 남기고 RFC에서 근거로 연결할 수 있다. 승인된 뒤 그 브랜치를 바탕으로 구현 변경을 만든다.
-- 구현 변경은 스펙 변경이 머지되기 전에 올려 둘 수 있다. 머지는 스펙 변경이 머지된 뒤에만 한다.
-- 구현하다가 계약을 바꿔야 한다는 것을 알게 되면 구현은 브랜치에 두고 RFC로 돌아간다.
+- An implementation tried out in advance may stay on a branch and be linked from the RFC as supporting evidence. After approval, the implementation change is made from that branch.
+- An implementation change may be opened before the spec change is merged. It may be merged only after the spec change is merged.
+- If it turns out during implementation that the contract has to change, leave the implementation on its branch and go back to the RFC.
 
-### 7.4 부분 머지
+### 7.4 Partial merges
 
-티켓 일부만 끝난 구현 변경도 머지할 수 있다. 조건은 적용된 계약의 동작을 그대로 지키는 것이다. 이때 전환 목록은 그대로 둔다.
+An implementation change that finishes only some of the tickets may be merged. The condition is that it keeps the behavior of the applied contract. The pending list stays as it is.
 
-도구가 확인하는 것은 그중 일부다. 통과해야 하는 케이스가 모두 통과하는지만 본다. 케이스가 다루지 않는 입력에서 동작이 이미 바뀌었는지는 구현 리뷰에서 본다. 전환이 여러 변경 요청에 걸치면 새 동작을 승격하는 변경에서 켜거나, 기존 계약을 지키는 단위로 작업을 묶는다.
+The tool checks only part of this: whether all cases that must pass do pass. Whether behavior has already changed for inputs that no case covers is looked at in implementation review. If a transition spans several change requests, either switch on the new behavior in the change that promotes it, or group the work into units that keep the existing contract.
 
-케이스가 지금의 F에서 다른 F의 목표로 옮겨 가면, 내주는 F의 승격이나 종료 정리와 받는 F의 승격을 같은 구현 변경에서 한다. 따로 하면 그 케이스가 어느 적용된 계약에도 없는 구간이 생겨 돌지 않는다.
+If a case moves from its current F to the target of another F, the promotion or retirement cleanup of the F that gives it up and the promotion of the F that receives it happen in the same implementation change. If they were done separately, there would be a period in which the case is in no applied contract and does not run.
 
-RFC 하나가 여러 F를 함께 바꿨다면 승격의 순서도 정해야 한다. F마다 따로 승격할 수 있지만, 한쪽만 새 계약이고 다른 쪽은 옛 계약인 중간 상태가 생긴다. 금액의 단위를 두 모듈이 함께 바꾸는 경우가 그렇다. 그 중간 상태가 성립하지 않는 F들은 한 구현 변경에서 함께 승격한다. 어느 쪽인지는 RFC와 구현 리뷰에서 사람이 정한다.
+If one RFC changed several Fs together, the order of promotion has to be decided as well. Each F can be promoted on its own, but that creates an intermediate state in which one side has the new contract and the other the old one. An example is two modules changing the unit of an amount together. Fs for which that intermediate state does not hold up are promoted together in one implementation change. People decide which case applies, in the RFC and in implementation review.
 
-### 7.5 설정을 바꾸는 변경
+### 7.5 Changes to the configuration
 
-저장소 설정은 F를 어디서 읽는지와 케이스를 어떤 명령으로 돌리는지를 정한다. 설정을 바꾸면 검사가 보는 것이 달라지므로, 설정을 바꾸는 변경 요청은 구현 리뷰에서 다음을 확인한다.
+The repository's configuration determines where Fs are read from and which commands run the cases. Changing the configuration changes what the checks see, so a change request that changes it is checked for the following in implementation review.
 
-- 경로를 바꿨다면 바꾸기 전과 뒤에 같은 F, 전환 목록, 예외 목록이 읽힌다. 경로를 옮기는 일과 내용을 바꾸는 일을 한 변경 요청에 섞지 않는다. 섞으면 경로만 바꿔서 기존 F를 검사에서 빼거나 다른 전환 목록을 읽히게 할 수 있다.
-- 실행기의 명령을 바꿨다면 같은 테스트가 돈다. 명령이 케이스 이름을 무시하거나 항상 성공하게 바뀌면 검사가 아무것도 증명하지 못한다.
+- If a path changed, the same Fs, pending list and exception list are read before and after. Do not mix moving a path and changing content in one change request. If they are mixed, changing only a path could take existing Fs out of the checks or make the tool read a different pending list.
+- If a runner's command changed, the same tests run. If the command is changed so that it ignores the case names or always succeeds, the check no longer proves anything.
 
-설정 파일이 없는 저장소는 기본값으로 읽는다. 처음 도입할 때 따로 거칠 절차는 없다. 첫 F를 넣는 스펙 변경이 곧 도입이다.
+A repository without a configuration file is read with the defaults. There is no separate procedure for first adoption. The spec change that adds the first F is the adoption.
 
-### 7.6 브랜치 사이의 반영
+### 7.6 Propagation between branches
 
-[7.1](#71-변경의-종류와-바꿀-수-있는-것)의 경계는 모든 변경 요청에 적용하고, 비교 대상은 대상 브랜치의 F다. 기준 브랜치의 지금 상태를 그대로 다른 브랜치로 올리는 변경 요청만 예외다. 개발 브랜치를 운영 브랜치로 올리는 것이 여기에 해당한다.
+The boundaries in [7.1](#71-kinds-of-change-and-what-each-may-touch) apply to every change request, and the comparison is with the Fs of the target branch. The only exception is a change request that brings the current state of the integration branch, unmodified, to another branch. Bringing a development branch to a production branch is such a case.
 
-이 예외는 아래를 모두 만족할 때만 쓴다.
+The exception applies only when all of these conditions hold.
 
-- 머지 후보의 내용이 기준 브랜치 최신 커밋의 내용과 같다.
-- 대상 브랜치가 기준 브랜치가 아니다.
+- The content of the merge candidate is the same as the content of the latest commit of the integration branch.
+- The target branch is not the integration branch.
 
-기준 브랜치의 최신 커밋은 기준 브랜치로 들어온 모든 변경 요청이 검사를 거친 결과다. 그 내용과 똑같은 것을 올리는 변경 요청은 다시 따질 것이 없다. 조건을 최신 커밋으로 좁힌 것은, 기준 브랜치의 옛 커밋들 가운데 어느 것이 검사를 거친 머지 결과였는지 Git의 이력만으로 알 수 없기 때문이다. 작업 브랜치를 그대로 이어 붙이는 방식으로 머지하면 작업 중의 커밋도 기준 브랜치 이력에 함께 남는다. 그래서 옛 시점을 골라 올리는 것은 이 예외에 넣지 않았다.
+The latest commit of the integration branch is the result of every change request into that branch having been checked. A change request that brings exactly that content has nothing left to question. The condition is limited to the latest commit because Git history alone cannot tell which of the older commits of the integration branch were merge results that had been checked. When work branches are merged by appending their commits as they are, the commits made during the work also stay in the history of the integration branch. That is why picking an older point and bringing that over is not part of this exception.
 
-이 조건을 만족하는 변경 요청에서는 리뷰가 다음을 다시 보지 않는다.
+For a change request that meets the conditions, review does not look again at the following.
 
-- 변경의 경계. 그 안의 F 변경과 코드 변경은 기준 브랜치에 들어올 때 이미 따로 리뷰됐다.
-- 전환 목록의 변경 검사. 기준 브랜치에서 여러 번의 스펙 변경과 승격을 거친 결과는 대상 브랜치에서 보면 변경 하나로 설명되지 않는다. 그래서 앞뒤의 차이에서 승격을 추론하지도 않는다.
-- 설정의 연속성 검사. 기준 브랜치에서 설정을 옮긴 결과를 받는 것이다.
-- 케이스 보호의 확인.
+- The boundaries of the change. The F changes and code changes in it were already reviewed separately when they entered the integration branch.
+- The check of changes to the pending list. Seen from the target branch, the result of several spec changes and promotions on the integration branch cannot be explained as a single change. For the same reason, promotions are not inferred from the difference between before and after.
+- The check that the configuration stays continuous. The target branch receives the result of a configuration move made on the integration branch.
+- The check that cases are protected.
 
-그대로 하는 것:
+What still applies:
 
-- 머지 후보에서 통과해야 하는 케이스가 모두 통과해야 한다. 예외 목록의 검사도 그대로다.
-- 예외 목록이나 설정이 바뀌었으면 확인한다. 대상 브랜치 입장에서는 바뀐 것이기 때문이다.
+- On the merge candidate, every case that must pass still has to pass. The checks of the exception list also stay the same.
+- If the exception list or the configuration changed, that is checked, because from the target branch's point of view it has changed.
 
-조건에 해당하지 않는 경우에는 경계를 그대로 적용한다.
+The boundaries apply as usual where the conditions are not met.
 
-- 대상 브랜치에 직접 들어간 변경(운영 브랜치의 긴급 수정 등)이 있고 그것이 기준 브랜치에 없으면, 합친 결과가 기준 브랜치의 끝과 같지 않다. 그 변경을 먼저 기준 브랜치로 가져온다.
-- 기준 브랜치의 옛 시점을 올리거나, 체리픽으로 일부만 올리는 변경 요청.
-- 기준 브랜치를 거치지 않고 다른 브랜치로 바로 들어오는 변경 요청.
-- 기준 브랜치 자신을 옛 상태로 되돌리는 변경 요청. F를 없애려면 종료 절차를 거친다.
+- If a change went directly into the target branch (such as an urgent fix on the production branch) and is not in the integration branch, the combined result is not the same as the tip of the integration branch. Bring that change into the integration branch first.
+- A change request that brings an older point of the integration branch, or brings only part of it by cherry-pick.
+- A change request that goes directly into another branch without passing through the integration branch.
+- A change request that takes the integration branch itself back to an older state. To remove an F, go through the retirement procedure.
 
-## 8. 케이스로 계약 확인
+## 8. Checking contracts with cases
 
-### 8.1 케이스와 F의 연결
+### 8.1 Linking cases to Fs
 
-- F는 예상마다 필수 케이스의 이름과 그것을 돌리는 실행기의 이름을 적는다.
-- 케이스 하나는 F 하나에만 속한다.
+- For each expectation, an F states the name of the required case and the name of the runner that runs it.
+- A case belongs to exactly one F.
 
-필수 케이스의 본문은 구현 변경에서 추가한다. 스펙 변경은 자연어로 적은 예상 입력과 출력, 케이스 이름만 승인한다. 케이스의 기대값은 F의 예상 입력과 출력에서 가져오고, 둘이 맞는지는 구현 리뷰에서 사람이 확인한다.
+The body of a required case is added in an implementation change. A spec change approves only the expected input and output in natural language and the case name. The expected values of the case come from the expected input and output of the F, and a person checks in implementation review that the two agree.
 
-연결을 언제 확인하는지는 F의 상태에 따라 다르다.
+When the link is checked depends on the state of the F.
 
-| 케이스                                          | 요구하는 것                                                                                  |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 전환 목록의 목표에 적힌 케이스 (아직 승격 전)   | 없음. 케이스가 아직 없어도 된다. 도구는 돌리지 않는다                                        |
-| 통과해야 하는 케이스 ([5.4](#54-f의-상태)의 표) | 도구가 돌려서 통과한다. 예외에 오른 케이스는 통과 대신 [10장](#10-예외-기록)의 조건을 따른다 |
-| 승격하는 F의 필수 케이스                        | 승격한 뒤에는 그 F에 적힌 케이스가 통과해야 하는 케이스다. 모두 통과해야 한다                |
+| Case                                                              | What is required                                                                                                                                 |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A case written in a target on the pending list (not yet promoted) | Nothing. The case does not have to exist yet. The tool does not run it                                                                           |
+| A case that must pass (table in [5.4](#54-states-of-an-f))        | The tool runs it and it passes. A case on the exception list follows the conditions in [section 10](#10-recording-exceptions) instead of passing |
+| A required case of an F being promoted                            | After promotion, the cases written in that F are the cases that must pass. All of them must pass                                                 |
 
-### 8.2 필수 케이스의 보호
+### 8.2 Protecting required cases
 
-필수 케이스는 그 F를 처음 구현했는지 확인하는 수단이기보다, 이후에 다른 기능이 추가되거나 바뀔 때 명세와 구현이 어긋나지 않게 묶어 두는 장치다. 그래서 케이스를 느슨하게 고치는 변경이 드러나야 한다.
+A required case is less a way to check that the F was implemented the first time than a device that holds the specification and the implementation together when other features are added or changed later. So a change that loosens a case has to come to light.
 
-통과해야 하는 케이스가 든 파일은 아래 경우에 바꿀 수 있다.
+A file that contains a case that must pass may be changed in the following cases.
 
-| 경우                               | 처리                                                           |
-| ---------------------------------- | -------------------------------------------------------------- |
-| 그 F를 승격하는 구현 변경          | 그 F의 케이스를 고치거나 지울 수 있다. 새 계약에 맞추는 것이다 |
-| 종료 대기인 F를 정리하는 구현 변경 | 그 F의 케이스를 지우거나 일반 테스트로 남긴다                  |
-| 그 밖의 경우                       | 구현 리뷰에서 확인한다                                         |
+| Case                                                             | What to do                                                              |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| An implementation change that promotes the F                     | The cases of that F may be edited or deleted, to match the new contract |
+| An implementation change that cleans up an F awaiting retirement | The cases of that F are deleted or kept as ordinary tests               |
+| Any other case                                                   | Checked in implementation review                                        |
 
-판정은 변경 요청 전체가 아니라 F마다 한다. 한 구현 변경이 A를 승격하면서 B의 케이스가 든 파일도 바꿨다면, B는 확인 대상이다.
+This is judged for each F, not for the change request as a whole. If one implementation change promotes A and also changes the file that contains cases of B, then B has to be checked.
 
-확인할 변경은 둘로 나뉘고, 어느 쪽인지는 사람이 본다.
+The changes to check fall into two groups, and a person decides which one applies.
 
-- 기대 동작이 바뀌는 수정이라면 계약이 바뀌는 것이다. RFC와 스펙 변경을 먼저 거친다.
-- 테스트의 구현만 바뀌는 수정이라면 확인하고 머지한다. 테스트 러너 교체나 공용 코드 정리가 여기에 해당한다.
+- If the edit changes the expected behavior, the contract changes. It goes through an RFC and a spec change first.
+- If the edit changes only the implementation of the test, check it and merge. Replacing the test framework or tidying up shared code belongs here.
 
-도구는 이 변경을 찾아 주지 않는다. 케이스가 부르는 공용 코드를 느슨하게 고치거나, 제품 코드에서 케이스의 입력만 따로 처리해 통과시키는 방식은 케이스의 파일을 보는 것으로도 잡지 못한다 ([15장](#15-참고)의 ImpossibleBench). 위험이 큰 F에는 [13.1](#131-선택-검사)의 검사를 더한다.
+The tool does not find these changes. Looking at the file of the case does not catch loosening shared code that the case calls, or product code that treats the input of a case specially to make it pass (ImpossibleBench in [section 15](#15-references)). For high-risk Fs, add the checks in [13.1](#131-optional-checks).
 
-이런 변경 요청을 누가 확인해야 머지할 수 있는지는 저장소 정책이다. 프로토콜은 승인하는 사람의 역할을 정하지 않는다. 혼자 쓰는 저장소에서도 같은 규칙이 성립해야 하기 때문이다.
+Who has to check such a change request before it can be merged is repository policy. The protocol does not define the role of the approver, because the same rules have to work in a repository used by a single person.
 
-### 8.3 케이스의 실행
+### 8.3 Running cases
 
-도구는 통과해야 하는 케이스를 실행기로 돌린다. 실행기는 저장소 설정에 이름을 붙여 적은 명령이고, 케이스 이름을 받아 그 테스트를 돌린다. 도구는 러너의 종류를 모르고 명령의 종료 코드만 본다. 그래서 언어나 테스트 도구에 묶이지 않는다. 단위 테스트 러너도, 컨테이너를 띄우는 실험도 같은 방식으로 묶인다.
+The tool runs the cases that must pass through runners. A runner is a named command in the repository's configuration that takes case names and runs those tests. The tool does not know which test framework is behind it and looks only at the exit code of the command. That keeps it independent of languages and test tools. A unit test framework and an experiment that starts containers are bound in the same way.
 
-- 도구는 케이스를 실행기별로 모아 실행기마다 한 번 부른다. 명령이 실패하면 실패한 케이스를 찾는다. 실행기에 분류기를 붙여 두면 분류기가 실패한 케이스 이름을 알려 주고, 없으면 그 실행기의 케이스를 하나씩 다시 돌린다. 러너의 결과 형식을 읽는 일은 분류기가 하고 도구는 하지 않는다.
-- 결과는 F와 케이스 단위로 알린다. 어느 F의 어느 예상이 깨졌는지가 나온다.
-- 돌리지 못한 케이스는 통과가 아니다.
+- The tool groups the cases by runner and calls each runner once. If the command fails, it looks for the failed cases. If a classifier is attached to the runner, the classifier names the failed cases. If not, the cases of that runner are run again one at a time. Reading the result format of the test framework is the classifier's job, not the tool's.
+- Results are reported by F and by case. They show which expectation of which F broke.
+- A case that could not be run has not passed.
 
-도구가 보증하는 것은 "실행기의 명령이 그 케이스 이름에 대해 성공했다"까지다. 그 밖은 프로젝트가 지켜야 하는 전제다.
+What the tool guarantees goes only as far as "the runner's command succeeded for that case name". The rest are preconditions that the project has to keep.
 
-- 케이스 이름이 실제 테스트에 걸린다. 묶어 돌릴 때는 어느 테스트에도 걸리지 않은 이름이 드러나지 않고, 걸린 테스트가 없어도 성공으로 끝나는 러너도 있다. 실행기에 테스트 파일의 경로를 적으면 도구가 케이스 이름이 그 파일에 있는지 확인한다. 그 이름으로 테스트가 실제로 도는지까지는 확인하지 못한다.
-- 테스트 이름이 저장소 안에서 겹치지 않는다.
-- 실행기의 명령이 케이스를 실제로 검증한다. 명령을 바꾸는 변경은 구현 리뷰에서 확인한다 ([7.5](#75-설정을-바꾸는-변경)).
-- 같은 내용이라도 외부 의존성 때문에 실행할 때마다 결과가 다를 수 있다. 필수 케이스는 결정적이어야 한다.
+- The case name matches a real test. When cases run as a group, a name that matches no test does not show, and some test frameworks end in success even when no test matched. If the runner lists the paths of its test files, the tool checks that the case name is in those files. It cannot check that a test really runs under that name.
+- Test names are unique within the repository.
+- The runner's command really verifies the case. A change to the command is checked in implementation review ([7.5](#75-changes-to-the-configuration)).
+- The same content can give different results from run to run because of external dependencies. Required cases must be deterministic.
 
-### 8.4 검증하는 시점과 순서
+### 8.4 When and in what order to verify
 
-검증은 머지 후보에서 한다. 변경 요청의 브랜치 단독의 결과는 근거가 되지 않는다. 후보가 바뀌면 다시 검증한다. 도구는 체크아웃된 내용을 검사할 뿐이므로, 머지 후보를 체크아웃해 도구를 돌리는 것은 CI의 몫이다.
+Verification happens on the merge candidate. The result of the change request's branch alone does not count as evidence. If the candidate changes, verify again. The tool only checks what is checked out, so checking out the merge candidate and running the tool there is the job of CI.
 
-도구는 다음 순서로 판정한다.
+The tool judges in this order.
 
-1. 설정과 F, 전환 목록, 예외 목록이 형식에 맞는지 본다.
-2. F마다 통과해야 하는 케이스 목록을 정한다 ([5.4](#54-f의-상태)의 표).
-3. 케이스를 돌린다.
-4. 케이스의 통과 여부와 예외 목록을 판정한다.
+1. It checks that the configuration, the Fs, the pending list and the exception list are well formed.
+2. For each F, it determines the list of cases that must pass (table in [5.4](#54-states-of-an-f)).
+3. It runs the cases.
+4. It judges the results of the cases and the exception list.
 
-2번에서 케이스 목록은 체크아웃된 상태로 정한다. 승격하는 구현 변경이 목표를 F 파일로 옮기면, 그 후보에서 F는 "적용됨"이고 통과해야 하는 케이스는 새 계약의 필수 케이스다. 옛 계약의 케이스와 새 계약의 케이스가 동시에 통과할 수 없는 경우(응답이 409였다가 200으로 바뀌는 경우)에도 판정이 모순되지 않는다.
+In step 2 the list of cases is determined from the checked-out state. When a promoting implementation change moves the target to the F file, the F is "applied" in that candidate, and the cases that must pass are the required cases of the new contract. The verdict stays consistent even when the cases of the old and the new contract cannot pass at the same time (a response that changes from 409 to 200).
 
-## 9. 갭과 전환
+## 9. Gaps and transitions
 
-전환 목록이 맞게 바뀌었는지는 리뷰가 본다. 도구는 F 파일의 케이스를 돌리고, F 파일의 전환 표시와 전환 목록이 서로 맞는지를 본다.
+Whether the pending list changed correctly is checked by review. The tool runs the cases in the F files and checks that the pending markers in the F files and the pending list match.
 
-### 9.1 전환 목록
+### 9.1 The pending list
 
-전환 목록은 승인됐지만 아직 구현되지 않은 것을 모은 파일이다. 목표는 F와 같은 형식으로 전부 적는다. 종료할 F는 식별자만 적는다.
+The pending list is the file that collects what is approved but not yet implemented. A target is written out in full, in the same form as an F. For an F to retire, only the ID is written.
 
 ```yaml
 features:
   - id: F-ORDER-001
-    description: 같은 재시도 키의 주문은 한 번만 만든다. 보존 기간이 지난 키는 새 주문이다
+    description: Orders with the same retry key are created only once. A key past its retention period makes a new order
     expectations:
-      - input: 같은 재시도 키로 주문 요청을 2번 보낸다
-        output: 주문 1건, 결제 1건
+      - input: Send an order request 2 times with the same retry key
+        output: 1 order, 1 payment
         case: test_retry_creates_one_order
         runner: unit
-      - input: 보존 기간이 지난 재시도 키로 요청한다
-        output: 새 주문으로 처리한다
+      - input: Send a request with a retry key that is past its retention period
+        output: Handled as a new order
         case: test_expired_key_creates_new_order
         runner: unit
 retire:
   - F-ORDER-002
 ```
 
-위 예시에서 `F-ORDER-001`은 계약이 바뀌는 중이다. F 파일에는 지금 지키는 계약이 그대로 있고, 여기에 앞으로 될 계약이 있다. 둘 다 입력과 출력까지 그대로 읽을 수 있다. `F-ORDER-002`는 종료를 기다린다.
+In this example the contract of `F-ORDER-001` is being changed. The F file still has the contract that is kept now, and this file has the contract to come. Both can be read as they are, down to input and output. `F-ORDER-002` is awaiting retirement.
 
-이 파일이 곧 갭의 목록이다. 지금 무엇이 진행 중인지는 이 파일에 그대로 보이고, 여기에 없는 F는 F 파일에 적힌 그대로 적용돼 있다. 티켓이 모두 닫혔다는 사실은 적용의 근거가 아니다. 목표의 케이스가 머지 후보에서 통과해야 목표가 F 파일로 옮겨진다.
+This file is itself the list of gaps. It shows directly what is in progress now, and an F that is not here is applied exactly as written in the F file. That all tickets are closed is not evidence that something is applied. The target moves to the F file only when its cases pass on the merge candidate.
 
-전환 목록에 오른 식별자는 F 파일에 전환 표시가 있다. 새 F는 F 파일에 식별자와 `pending: true`만 적는다. 바꿀 F와 종료할 F는 계약을 그대로 둔 채 `pending: true`를 더한다. F 파일만 읽어도 승인된 식별자가 모두 보이고, 새 F의 번호가 미리 잡힌다. 도구는 전환 표시와 전환 목록이 서로 맞는지 본다. 승인된 목표가 실수로 빠지거나, 승격한 뒤 전환 표시가 남으면 실패한다.
+An ID on the pending list has a pending marker in the F file. For a new F, the F file has only the ID and `pending: true`. For an F to change or to retire, `pending: true` is added and the contract stays as it is. Reading the F files alone shows every approved ID, and the number of a new F is reserved in advance. The tool checks that the pending markers and the pending list match. It fails if an approved target is dropped by mistake or if a pending marker is left behind after promotion.
 
-전환 목록은 브랜치마다 있다. 어떤 브랜치에서 F가 전환 목록에 없다는 것은 "이 브랜치에서 검증됨"까지를 뜻한다. 배포가 끝났다는 뜻은 아니다. 배포 상태는 배포 시스템에서 본다.
+Every branch has its own pending list. That an F is not on the pending list of a branch means "verified on this branch" and no more. It does not mean that deployment is finished. For the state of a deployment, look at the deployment system.
 
-### 9.2 전환 목록이 바뀌는 경우
+### 9.2 When the pending list changes
 
-전환 목록은 스펙 변경이 올리고, 구현 변경이 승격하거나 종료 정리하면서 뺀다.
+Spec changes put entries on the pending list, and implementation changes take them off by promotion or retirement cleanup.
 
-**스펙 변경은 전환 목록과 F 파일의 전환 표시만 바꾼다.** F 파일에 적힌 계약을 바꾸지 않는다.
+**A spec change changes only the pending list and the pending markers in the F files.** It does not change a contract written in an F file.
 
-| 지금의 상태       | 스펙 변경이 할 수 있는 일             | 뒤의 상태         |
-| ----------------- | ------------------------------------- | ----------------- |
-| 없음              | 새 F의 목표와 전환 표시를 더한다      | 승인됨, 적용 없음 |
-| 승인됨, 적용 없음 | 목표를 고친다                         | 승인됨, 적용 없음 |
-| 승인됨, 적용 없음 | 목표와 전환 표시를 뺀다 (철회)        | 없음              |
-| 적용됨            | 목표와 전환 표시를 더한다             | 갭 있음           |
-| 적용됨            | 종료 요청에 올리고 전환 표시를 더한다 | 종료 대기         |
-| 갭 있음           | 목표를 고친다                         | 갭 있음           |
-| 갭 있음           | 목표와 전환 표시를 뺀다 (철회)        | 적용됨            |
-| 갭 있음           | 목표를 빼고 종료 요청에 올린다        | 종료 대기         |
-| 종료 대기         | 종료 요청과 전환 표시를 뺀다 (취소)   | 적용됨            |
-| 종료 대기         | 종료 요청을 빼고 목표를 더한다        | 갭 있음           |
+| Current state         | What a spec change can do                                     | State afterwards      |
+| --------------------- | ------------------------------------------------------------- | --------------------- |
+| None                  | Add a target and a pending marker for a new F                 | Approved, not applied |
+| Approved, not applied | Edit the target                                               | Approved, not applied |
+| Approved, not applied | Remove the target and the pending marker (withdraw)           | None                  |
+| Applied               | Add a target and a pending marker                             | Gap open              |
+| Applied               | Add a retirement request and a pending marker                 | Awaiting retirement   |
+| Gap open              | Edit the target                                               | Gap open              |
+| Gap open              | Remove the target and the pending marker (withdraw)           | Applied               |
+| Gap open              | Remove the target and add a retirement request                | Awaiting retirement   |
+| Awaiting retirement   | Remove the retirement request and the pending marker (cancel) | Applied               |
+| Awaiting retirement   | Remove the retirement request and add a target                | Gap open              |
 
-- 스펙 변경은 어떤 F에 대해서도 통과해야 하는 케이스를 바꾸지 않는다. F 파일의 계약을 건드리지 않기 때문이다.
-- 계약을 바꾸려면 목표를 올린다. 케이스 이름이 그대로여도 그렇다. 예상 출력만 409에서 200으로 바꾸는 경우를 생각하면 된다. 스펙 변경이 F 파일의 계약을 직접 고치면 그 계약은 곧바로 "적용됨"으로 읽히는데, 옛 테스트는 409를 기대하므로 통과하고 구현은 여전히 409를 낸다. 도구는 이것을 잡지 못한다. 스펙 리뷰에서 F 해시의 앞뒤가 같은지 확인한다.
-- 목표가 적용된 계약과 같으면 올릴 수 없다. 제목이나 근거 RFC만 고치려면 F 파일에서 직접 고친다.
+- A spec change does not change the cases that must pass for any F, because it does not touch the contracts in the F files.
+- To change a contract, add a target. This holds even if the case names stay the same. Think of changing only the expected output from 409 to 200. If a spec change edited the contract in the F file directly, that contract would at once read as "applied", while the old test, which expects 409, passes and the implementation still returns 409. The tool does not catch this. Spec review checks that the F hashes before and after are the same.
+- A target that equals the applied contract may not be added. To edit only the title or the RFC numbers, edit them directly in the F file.
 
-**구현 변경이 F 파일의 계약이나 전환 목록을 바꾸는 길은 둘뿐이다.**
+**There are only two ways for an implementation change to change a contract in an F file or the pending list.**
 
-| 지금의 상태       | 이름      | 하는 일                                                        | 조건                                                          |
-| ----------------- | --------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
-| 승인됨, 적용 없음 | 승격      | F 파일의 전환 표시만 있는 F를 목표로 바꾸고 전환 목록에서 뺀다 | 목표의 케이스가 머지 후보에서 모두 통과한다. 예외 항목이 없다 |
-| 갭 있음           | 승격      | F 파일의 그 F를 목표로 바꾸고 전환 목록에서 뺀다               | 위와 같다                                                     |
-| 종료 대기         | 종료 정리 | F 파일에서 그 F를 지우고 종료 요청에서 뺀다                    | 그 F에 걸린 예외 항목이 없다                                  |
+| Current state         | Name               | What it does                                                                                                | Condition                                                                        |
+| --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Approved, not applied | Promotion          | Replace the F in the F file that has only a pending marker with the target and take it off the pending list | All cases of the target pass on the merge candidate. There is no exception entry |
+| Gap open              | Promotion          | Replace that F in the F file with the target and take it off the pending list                               | Same as above                                                                    |
+| Awaiting retirement   | Retirement cleanup | Delete that F from the F file and take it off the retirement requests                                       | There is no exception entry for that F                                           |
 
-- 승격으로 옮긴 F의 F 해시는 옮기기 전 목표의 F 해시와 같다.
-- 구현 변경은 목표나 종료 요청을 더하지 않고, 고치지 않고, 승격이나 종료 정리 없이 빼지 않는다. 승격하거나 종료 정리하는 F가 아닌 다른 F의 목표와 종료 요청도 건드리지 않는다.
+- The F hash of a promoted F is the same as the F hash of the target before the move.
+- An implementation change does not add or edit a target or a retirement request, and does not remove one without promotion or retirement cleanup. It also does not touch the targets and retirement requests of any F that it does not promote or clean up.
 
-두 규칙을 합치면, 통과해야 하는 케이스가 달라지는 것은 승격과 종료 정리뿐이다. 승격은 목표의 케이스가 모두 통과할 때만 되고, 종료 정리는 스펙 변경이 종료 요청을 올린 뒤에만 된다.
+Taken together, the two rules mean that the cases that must pass change only through promotion and retirement cleanup. Promotion is possible only when all cases of the target pass, and retirement cleanup only after a spec change has added a retirement request.
 
-F가 바뀌는 과정을 적으면 이렇다. h1의 필수 케이스는 a와 b, h2의 필수 케이스는 a와 c다.
+Written out, an F changes like this. The required cases of h1 are a and b, and those of h2 are a and c.
 
-| 시점                          | F 파일    | 전환 목록 | 상태              | 통과해야 하는 케이스 |
-| ----------------------------- | --------- | --------- | ----------------- | -------------------- |
-| 새 F의 스펙 변경 머지         | 전환 표시 | 목표 h1   | 승인됨, 적용 없음 | 없음                 |
-| 구현 변경이 승격              | h1        | 없음      | 적용됨            | a, b                 |
-| F를 바꾸는 스펙 변경 머지     | h1        | 목표 h2   | 갭 있음           | a, b                 |
-| 첫 티켓의 구현 변경 부분 머지 | h1        | 목표 h2   | 갭 있음           | a, b                 |
-| 구현 변경이 승격              | h2        | 없음      | 적용됨            | a, c                 |
+| Point in time                                                     | F file         | Pending list | State                 | Cases that must pass |
+| ----------------------------------------------------------------- | -------------- | ------------ | --------------------- | -------------------- |
+| Spec change for a new F merged                                    | Pending marker | Target h1    | Approved, not applied | None                 |
+| Implementation change promotes                                    | h1             | None         | Applied               | a, b                 |
+| Spec change that changes the F merged                             | h1             | Target h2    | Gap open              | a, b                 |
+| Implementation change for the first ticket merged (partial merge) | h1             | Target h2    | Gap open              | a, b                 |
+| Implementation change promotes                                    | h2             | None         | Applied               | a, c                 |
 
-h2에서 없어지거나 뜻이 바뀐 케이스는 승격하는 구현 변경에서 고치거나 지운다. 케이스와 F 파일이 같은 변경 요청에서 바뀌므로 계약을 지키는 케이스가 없는 구간이 생기지 않는다.
+A case that disappears or changes its meaning in h2 is edited or deleted in the promoting implementation change. The cases and the F file change in the same change request, so there is no period in which no case protects the contract.
 
-**승격을 리뷰할 때 목표를 대조한다.** 전환 중인 F의 목표는 승격 전에 다시 바뀔 수 있다. h2를 구현하던 변경이, 그 사이에 목표가 h3으로 바뀐 뒤에 머지되면서 h3을 옮기면, 해시는 맞지만 구현과 테스트는 h2의 것이다. 케이스 이름이 같으면 테스트는 통과하고 도구는 알아채지 못한다. 그래서 승격하는 구현 변경을 리뷰하는 사람은 옮긴 계약이 지금의 목표와 같은지, 그리고 구현과 테스트가 그 계약을 대상으로 한 것인지 확인한다. 도구는 적용된 계약의 해시와 목표의 해시를 따로 찍어 대조를 돕는다.
+**When reviewing a promotion, compare it with the target.** The target of a pending F can change again before promotion. Suppose a change that implements h2 is merged after the target has meanwhile become h3, and it moves h3. The hash is right, but the implementation and the tests are those of h2. If the case names are the same, the tests pass and the tool does not notice. So the person who reviews a promoting implementation change checks that the moved contract is the current target, and that the implementation and the tests were made for that contract. The tool prints the hash of the applied contract and the hash of the target separately to help with the comparison.
 
-승인된 목표와 그 전환 표시를 구현 변경이 함께 지우면 도구는 통과한다. 승인된 것을 일부러 없애는 일이고, 리뷰와 저장소의 보호 규칙이 다룬다.
+If an implementation change deletes an approved target together with its pending marker, the tool passes. That is deliberately removing something approved, and review and the repository's protection rules deal with it.
 
-브랜치 사이의 반영([7.6](#76-브랜치-사이의-반영))에 해당하는 변경 요청에는 이 절의 규칙을 적용하지 않는다.
+The rules in this section do not apply to change requests that count as propagation between branches ([7.6](#76-propagation-between-branches)).
 
-### 9.3 티켓
+### 9.3 Tickets
 
-티켓은 갭을 사람이 나눈 것이다. 구현하는 중에 더하거나 쪼갤 수 있고, 그때 스펙 변경은 필요 없다. 티켓에는 대상 F와, 티켓을 만들 때의 F 해시를 적는다.
+A ticket is a piece of a gap as people have divided it. Tickets can be added or split during implementation, and that needs no spec change. A ticket states the F concerned and the F hash at the time the ticket was created.
 
-그 해시가 대상 브랜치의 F 해시와 달라졌는지는 사람이 확인한다. 도구는 티켓을 읽지 않으므로 알리지 못한다. 달라졌어도 진행 중인 작업을 멈출 이유가 되지는 않는다. 티켓을 고칠지 닫을지는 사람이 정한다.
+A person checks whether that hash still equals the F hash on the target branch. The tool does not read tickets, so it cannot report this. A difference is not in itself a reason to stop work in progress. A person decides whether to edit the ticket or close it.
 
-## 10. 예외 기록
+## 10. Recording exceptions
 
-평소에는 스펙이 먼저고 구현이 나중이다. 운영 장애처럼 그 순서를 지킬 수 없을 때는 순서를 뒤집는 대신 깨진 사실을 기록한다.
+Normally the spec comes first and the implementation after it. When that order cannot be kept, as in a production incident, the order is not reversed. Instead, the fact that something is broken is recorded.
 
 ```yaml
 - feature: F-ORDER-001
   cases: [test_expired_key_creates_new_order]
   issue: 131
   until: 2027-01-15
-  why: 결제사 장애 대응으로 보존 기간 검사를 임시로 끔
+  why: Retention check switched off for now because of an outage at the payment provider
 ```
 
-- 깨지는 필수 케이스를 지우거나 고치지 않는다. 예외 목록에 올린다.
-- 항목은 케이스 이름으로 맞춘다. 패턴이나 사유 문구로 범위를 넓힐 수 없다.
-- 항목의 케이스는 그 F의 통과해야 하는 케이스([5.4](#54-f의-상태)의 표)여야 한다. 예외는 적용된 계약에 대한 것이다.
-- 도구는 예외에 오른 케이스도 돌린다. 실패하면 검사를 실패시키지 않는다.
-- 예외에 오른 케이스가 통과하면 검사가 실패한다. 목록에는 지금 실제로 깨져 있는 것만 남는다.
-- 기한이 지난 항목이 있으면 검사가 실패한다.
-- 예외 항목이 걸린 F는 승격할 수 없다. 승격하는 구현 변경이 그 항목을 함께 지운다.
-- 예외는 적용됨, 갭 있음, 종료 대기 어느 상태의 F에도 걸 수 있다. 도구는 예외가 걸린 케이스를 결과에 따로 알린다.
+- Do not delete or edit a required case that breaks. Put it on the exception list.
+- Entries match by case name. Neither a pattern nor the wording of the reason can widen their reach.
+- The cases of an entry must be cases that must pass for that F (table in [5.4](#54-states-of-an-f)). An exception is about an applied contract.
+- The tool also runs the cases on the exception list. If they fail, the check does not fail because of them.
+- If a case on the exception list passes, the check fails. Only what is really broken now stays on the list.
+- If there is an expired entry, the check fails.
+- An F with an exception entry cannot be promoted. The promoting implementation change deletes the entry as well.
+- An exception can be put on an F in any of the states applied, gap open and awaiting retirement. The tool reports cases with an exception separately in its results.
 
-"통과하면 실패" 규칙은 필수 케이스가 결정적이라고 전제한다. 실행마다 결과가 달라지는 필수 케이스는 예외로 다루지 않고 고친다. F는 같은 입력에서 늘 같은 결과가 나오는 동작만 적기 때문이다 ([5.1](#51-f로-적는-것)).
+The rule "fails if it passes" assumes that required cases are deterministic. A required case whose result differs from run to run is not handled with an exception but fixed. This is because an F only states behavior that always gives the same result for the same input ([5.1](#51-what-to-write-as-an-f)).
 
-예외는 코드나 F를 고쳐서 정리한다.
+An exception is resolved by fixing the code or changing the F.
 
-- 코드를 고쳐 케이스를 다시 통과시킨다. 그 구현 변경에서 항목을 지운다.
-- 사후 RFC로 F를 고친다. 스펙 변경은 전환 목록에 새 목표를 올린다. 예외 목록은 건드리지 않는다. 예외에 오른 케이스는 F 파일의 계약에 그대로 있으므로 예외는 유효하다. 뒤따르는 구현 변경이 승격하면서 예외 항목을 지운다.
+- Fix the code so that the case passes again. Delete the entry in that implementation change.
+- Change the F with an RFC after the fact. The spec change puts a new target on the pending list. It does not touch the exception list. The case under exception is still in the contract in the F file, so the exception remains valid. A following implementation change deletes the exception entry when it promotes.
 
-원칙 3의 뜻은 "적용된 계약의 필수 케이스는 통과하거나, 깨진 사실이 승인되어 기록된다"다. 예외 항목은 케이스를 깨뜨리는 구현 변경에 함께 넣는다. 예외 목록을 바꾼 변경 요청은 구현 리뷰에서 사유와 기한을 확인한다. 기한을 늘리는 것도 같다. 그 변경 요청을 누가 승인하는지와 기한의 상한은 저장소 정책이다.
+Principle 3 means: "A required case of an applied contract either passes, or the fact that it is broken is approved and recorded." The exception entry goes into the same implementation change that breaks the case. For a change request that changes the exception list, implementation review checks the reason and the expiry date. The same goes for extending an expiry date. Who approves that change request and how far away an expiry date may be are repository policy.
 
-## 11. 사람과 에이전트의 역할
+## 11. Roles of people and agents
 
-| 일             | 사람                                                                                                                                                                    | 에이전트                                             |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| RFC 작성       | 책임진다. 초안 작성에 에이전트를 써도 된다                                                                                                                              | 초안을 만든다                                        |
-| 스펙 리뷰      | 무엇을 보장할지 승인한다. F 변경의 근거와 병렬 RFC의 기준을 확인한다                                                                                                    | 기존 F와의 충돌을 찾는다                             |
-| 티켓 구현      |                                                                                                                                                                         | 구현한다                                             |
-| 구현 리뷰      | 새 필수 케이스가 F의 예상 입출력과 맞는지, 승격하는 계약이 지금의 목표인지, 화면 변경의 실행 증거가 있는지, 케이스나 예외 목록이나 설정을 바꾼 변경이 무엇인지 확인한다 | 리뷰의 중심이다. 티켓 범위, 테스트, 모듈 경계를 본다 |
-| 새 보장의 발견 | RFC가 필요한지 판단한다                                                                                                                                                 | 구현 변경에서 새 보장으로 보이는 변경을 알린다       |
-| 머지           | 승인한다                                                                                                                                                                |                                                      |
+| Work                   | People                                                                                                                                                                                                                                                                  | Agents                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Writing RFCs           | Are responsible. They may use an agent to draft                                                                                                                                                                                                                         | Draft                                                                                |
+| Spec review            | Approve what to guarantee. Check the grounds for changing an F and the baselines of parallel RFCs                                                                                                                                                                       | Look for conflicts with existing Fs                                                  |
+| Implementing tickets   |                                                                                                                                                                                                                                                                         | Implement                                                                            |
+| Implementation review  | Check whether new required cases match the expected input and output of the F, whether the contract being promoted is the current target, whether there is evidence from running UI changes, and what the changes to cases, the exception list or the configuration are | Do the core of the review: the scope of the ticket, the tests, the module boundaries |
+| Finding new guarantees | Decide whether an RFC is needed                                                                                                                                                                                                                                         | Report changes in an implementation change that look like a new guarantee            |
+| Merging                | Approve                                                                                                                                                                                                                                                                 |                                                                                      |
 
-라우트, 명령, 공개 타입이 그대로인 채 생긴 새 보장은 기계가 스스로 찾아낼 수 없다. [13.1](#131-선택-검사)의 공개 표면 대조도 그 목록이 바뀐 것만 잡는다. 그 판단은 리뷰에 맡긴다.
+A machine cannot find on its own a new guarantee that appears while routes, commands and public types stay the same. The public-surface comparison in [13.1](#131-optional-checks) also catches only changes to those lists. That judgment is left to review.
 
-## 12. 저장소 정책으로 정하는 것
+## 12. What repository policy decides
 
-프로토콜이 정하지 않고 저장소가 정하는 것이다. 설정 파일(예: `cycles.yaml`)이나 팀의 관례로 둔다.
+These are the things that the protocol does not define and the repository does. They are kept in a configuration file (such as `cycles.yaml`) or as team conventions.
 
-- 기준 브랜치와, 기준 브랜치의 내용을 올려 보내는 다른 브랜치가 있는지
-- RFC와 티켓을 어디에 두는지, 번호 형식, 브랜치 이름 형식
-- RFC 검토 상태의 표시 방법, 승인된 RFC를 잠그는지
-- 스펙 변경의 승인 인원과 승인자
-- RFC가 필요한 변경의 구체적인 판단 기준
-- 케이스, 예외 목록, 설정을 바꾼 변경 요청을 누가 확인하는지
-- 예외 기한의 상한
-- 구현 변경에 티켓 연결을 요구할지
-- F, 전환 목록, 예외 목록의 경로와 F를 파일에 나눠 담는 방식, 실행기의 명령
-- CI 기반과 테스트 환경
-- 구현 리뷰에서 사람이 확인하는 항목의 세부
+- The integration branch, and whether there are other branches that the content of the integration branch is brought to
+- Where RFCs and tickets are kept, the number format, the branch name format
+- How the review status of an RFC is shown, and whether approved RFCs are locked
+- How many people approve a spec change, and who
+- The concrete criteria for changes that need an RFC
+- Who checks change requests that change cases, the exception list or the configuration
+- How far away the expiry date of an exception may be
+- Whether an implementation change must link to a ticket
+- The paths of the Fs, the pending list and the exception list, how Fs are divided among files, and the commands of the runners
+- The CI platform and the test environment
+- The details of what people check in implementation review
 
-## 13. 자동 검사
+## 13. Automated checks
 
-도구가 하는 일은 F를 읽고 F에 묶인 테스트를 돌리는 것이다. 지금 체크아웃된 내용 하나만 본다. 정확한 규칙은 [스키마 문서](schema.md) 7장에 있다.
+What the tool does is read the Fs and run the tests bound to them. It looks only at the content that is checked out now. The exact rules are in section 7 of the [schema document](schema.md).
 
-| 검사 | 판정                                                                                                                                                                                                                                                                |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 구조 | F, 전환 목록, 예외 목록이 형식에 맞다. 식별자가 겹치지 않는다. 한 F 안에서 케이스 이름이 겹치지 않는다. 케이스 하나가 F 하나에만 속한다. F 파일의 전환 표시와 전환 목록이 서로 맞는다. 목표가 적용된 계약과 다르다. F 파일의 케이스가 가리키는 실행기가 설정에 있다 |
-| 회귀 | F 파일의 케이스가 통과한다. 예외에 오른 케이스는 뺀다                                                                                                                                                                                                               |
-| 예외 | 항목이 통과해야 하는 케이스를 가리키고, 그 케이스가 실제로 실패하며, 기한 안이다                                                                                                                                                                                    |
+| Check      | Verdict                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Structure  | The Fs, the pending list and the exception list are well formed. IDs are unique. Case names are unique within an F. A case belongs to exactly one F. The pending markers in the F files and the pending list match. A target differs from the applied contract. The runners that the cases in the F files refer to are in the configuration |
+| Regression | The cases in the F files pass, except those on the exception list                                                                                                                                                                                                                                                                           |
+| Exceptions | An entry refers to cases that must pass, those cases really fail, and the entry has not expired                                                                                                                                                                                                                                             |
 
-아래 규칙은 변경 요청의 앞과 뒤를 비교해야 해서 도구가 보지 않고 리뷰가 지킨다. 이 규칙들이 지켜졌을 때 성립하는 성질은 모델로 검사한다 ([모델 검사](verification.md)).
+The following rules need a comparison of the state before and after a change request, so the tool does not look at them and review upholds them. The properties that hold when these rules are kept are checked with a model ([model checking](verification.md)).
 
-| 규칙             | 내용                                                                                                                                              | 보는 리뷰 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 변경의 경계      | 스펙 변경은 전환 목록과 F 파일의 전환 표시만 바꾼다. F 파일의 계약을 바꾸지 않는다 ([7장](#7-변경의-경계))                                        | 스펙      |
-| 전환 목록의 변경 | 스펙 변경과 구현 변경이 전환 목록에 하는 일이 [9.2](#92-전환-목록이-바뀌는-경우)의 표에 있는 것이다                                               | 둘 다     |
-| 승격             | 옮긴 계약이 목표와 같다. 승격하는 F에 걸린 예외가 없다. 구현과 테스트가 그 목표를 대상으로 한 것이다. 케이스가 F 사이에서 옮겨 가면 함께 승격한다 | 구현      |
-| 케이스 보호      | 통과해야 하는 케이스의 테스트 코드를 바꿨는데 그 F가 승격도 종료 정리도 아니면, 느슨해지지 않았는지 확인한다                                      | 구현      |
-| 예외 목록 변경   | 사유와 기한을 확인한다                                                                                                                            | 구현      |
-| 설정 변경        | 같은 F와 목록이 읽히고 같은 테스트가 도는지 확인한다 ([7.5](#75-설정을-바꾸는-변경))                                                              | 구현      |
-| 리뷰 뒤의 스펙   | 스펙 리뷰가 본 커밋 이후 F 파일과 전환 목록이 바뀌지 않았을 때만 스펙 변경을 넣는다 ([6.5](#65-병렬-rfc))                                         | 스펙      |
+| Rule                          | Content                                                                                                                                                                                               | Review         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Boundaries of a change        | A spec change changes only the pending list and the pending markers in the F files. It does not change a contract in an F file ([section 7](#7-boundaries-of-a-change))                               | Spec           |
+| Changes to the pending list   | What spec changes and implementation changes do to the pending list is in the tables of [9.2](#92-when-the-pending-list-changes)                                                                      | Both           |
+| Promotion                     | The moved contract equals the target. No exception is on the F being promoted. The implementation and the tests were made for that target. If a case moves between Fs, those Fs are promoted together | Implementation |
+| Protection of cases           | If the test code of a case that must pass changed and its F is neither promoted nor cleaned up, check that the case was not loosened                                                                  | Implementation |
+| Changes to the exception list | Check the reason and the expiry date                                                                                                                                                                  | Implementation |
+| Changes to the configuration  | Check that the same Fs and lists are read and the same tests run ([7.5](#75-changes-to-the-configuration))                                                                                            | Implementation |
+| The spec after review         | A spec change goes in only if the F files and the pending list have not changed since the commit that the spec review saw ([6.5](#65-parallel-rfcs))                                                  | Spec           |
 
-도구는 아래를 전제한다. 지켜지지 않으면 판정을 믿을 수 없고, 도구는 그것을 알아채지 못한다.
+The tool assumes the following. If an assumption does not hold, the verdict cannot be trusted, and the tool does not notice.
 
-- 실행기와 테스트가 [8.3](#83-케이스의-실행)의 전제를 지킨다.
-- 머지 후보를 체크아웃해서 돌렸다.
-- 검사하는 날짜가 맞다.
+- The runners and the tests keep the preconditions in [8.3](#83-running-cases).
+- It was run on a checkout of the merge candidate.
+- The date of the check is right.
 
-도구가 판정하지 않는 것은 위의 리뷰 규칙과 다음이다.
+Besides the review rules above, the tool does not judge the following.
 
-- 정책이 옳은지, F 변경이 RFC의 결정 안에 있는지
-- 병렬 RFC의 기준이 맞는지 (리뷰를 시작할 때)
-- 새 필수 케이스가 F의 뜻과 맞는지
-- 어떤 변경이 새 보장인지
-- 티켓이 지금의 F를 기준으로 하는지
-- 함께 바뀐 여러 F를 따로 승격해도 되는지
-- 종료한 F의 테스트 코드가 지워졌는지
-- 배포가 끝났는지
+- Whether the policy is right, and whether the change to the F is within the decision of the RFC
+- Whether the baselines of parallel RFCs are right (when the review starts)
+- Whether new required cases match the meaning of the F
+- Whether a change is a new guarantee
+- Whether a ticket is based on the current F
+- Whether several Fs changed together may be promoted separately
+- Whether the test code of a retired F was deleted
+- Whether deployment is finished
 
-### 13.1 선택 검사
+### 13.1 Optional checks
 
-위의 검사만으로는 막지 못하는 경우가 있다. 아래 검사는 필수가 아니고, 위험이 큰 F나 가치가 큰 표면에 골라서 더한다.
+There are cases that the checks above alone do not prevent. The checks below are not required. Add them selectively to high-risk Fs or high-value surfaces.
 
-| 검사                        | 막으려는 것                                             | 방법                                                                                                                                                                             |
-| --------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 공개 표면 대조              | F 없이 늘어나는 공개 동작                               | 실제로 등록된 라우트나 명령, 공개 요청·응답 타입의 목록을 코드에서 얻어 F와 대조한다. 고른 표면은 빠짐없이 검사한다                                                              |
-| 케이스의 판정력 확인        | 틀린 구현도 통과시키는 약한 케이스                      | 대표 위반이나 과거 결함을 제품 코드에 넣었을 때 그 F의 필수 케이스가 실패하는지 본다. 새 필수 케이스를 만들거나 뜻을 바꿀 때 F가 가리키는 구현 범위에 표적 mutation을 쓸 수 있다 |
-| 대상 브랜치 케이스의 재실행 | 케이스나 케이스가 부르는 공용 코드를 느슨하게 고친 변경 | 대상 브랜치에 있던 필수 케이스를 그대로 가져와 머지 후보의 제품 코드에 돌린다. 경로가 아니라 실행 결과로 판정한다                                                                |
+| Check                                      | What it is meant to prevent                             | Method                                                                                                                                                                                                                                                        |
+| ------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public-surface comparison                  | Public behavior that grows without an F                 | Get the list of routes or commands that are really registered and of public request and response types from the code, and compare it with the Fs. Check a chosen surface completely                                                                           |
+| Checking the discriminating power of cases | Weak cases that let a wrong implementation pass         | Put a representative violation or a past defect into the product code and see whether the required cases of that F fail. When a new required case is created or its meaning changes, targeted mutation can be used on the implementation that the F refers to |
+| Re-running the cases of the target branch  | Changes that loosen a case or shared code that it calls | Take the required cases as they were on the target branch and run them against the product code of the merge candidate. Judge by the results of the run, not by paths                                                                                         |
 
-공개 표면 대조에서 차이가 나오면 리뷰를 요청할 뿐이다. 기존 코드의 동작을 그대로 F로 올리지 않는다. 코드 diff만 보는 증분 mutation은 테스트만 바뀐 변경을 놓치므로, 대상 범위는 F를 기준으로 고른다.
+A difference found by the public-surface comparison only asks for a review. The behavior of existing code is not turned into Fs as it is. Incremental mutation that looks only at the code diff misses changes that touch only tests, so choose the range based on the Fs.
 
-제품 코드에서 특정 입력만 따로 처리하는 방식은 이 검사들로도 완전히 막지 못한다. 케이스의 판정력 확인이 일부를 잡고, 나머지는 구현 리뷰에 남는다.
+These checks do not fully prevent product code that treats particular inputs specially either. Checking the discriminating power of cases catches some of it, and the rest is left to implementation review.
 
-## 14. 스키마 문서와의 대응
+## 14. Mapping to the schema document
 
-이 문서는 규칙을 정하고, 파일의 정확한 형식은 [스키마 문서](schema.md)가 정한다.
+This document sets the rules, and the [schema document](schema.md) sets the exact file formats.
 
-| 항목                  | 프로토콜     | 스키마 문서 |
-| --------------------- | ------------ | ----------- |
-| 저장소 설정 파일      | 7.5, 12      | 1장         |
-| F의 필드              | 5.2          | 2장         |
-| F 해시의 계산         | 5.3          | 3장         |
-| 실행기                | 8.3          | 4장         |
-| 전환 목록             | 9.1          | 5장         |
-| 예외 목록             | 10           | 6장         |
-| 검사 규칙과 판정 순서 | 8.4, 9.2, 13 | 7장         |
+| Item                               | Protocol     | Schema document |
+| ---------------------------------- | ------------ | --------------- |
+| Repository configuration file      | 7.5, 12      | Section 1       |
+| Fields of an F                     | 5.2          | Section 2       |
+| Computing the F hash               | 5.3          | Section 3       |
+| Runners                            | 8.3          | Section 4       |
+| Pending list                       | 9.1          | Section 5       |
+| Exception list                     | 10           | Section 6       |
+| Check rules and order of judgement | 8.4, 9.2, 13 | Section 7       |
 
-## 15. 참고
+## 15. References
 
-- A2UI의 기능 레지스트리와 검증 스크립트: https://github.com/a2ui-project/a2ui/tree/main/conformance
-- A2UI의 스펙 주도 개발 제안: https://github.com/a2ui-project/a2ui/blob/main/docs/proposals/spec_driven_development.md
-- ImpossibleBench. 에이전트가 테스트를 통과시키려고 쓰는 수법을 테스트 수정, 비교 연산자 재정의, 상태 몰래 기록, 특정 입력만 따로 처리로 나누고, 테스트를 읽기 전용으로 해도 뒤의 것들은 남는다고 보고한다: https://arxiv.org/html/2510.20270v1
+- The feature registry and verification scripts of A2UI: https://github.com/a2ui-project/a2ui/tree/main/conformance
+- The spec-driven development proposal of A2UI: https://github.com/a2ui-project/a2ui/blob/main/docs/proposals/spec_driven_development.md
+- ImpossibleBench. It divides the tricks that agents use to make tests pass into modifying tests, overriding comparison operators, secretly recording state and special-casing particular inputs, and reports that all but the first remain even when the tests are read-only: https://arxiv.org/html/2510.20270v1
 
-A2UI에서 가져온 것은 기능 식별자, 케이스와 기능의 연결, 허용 목록의 규칙이다. 전환 목록도 A2UI의 허용 목록과 같은 생각이다. 기본은 "모두 지켜진다"이고 그렇지 않은 것만 목록에 올린다. A2UI와 다른 점은 스펙과 구현의 분리, RFC 사이클, 갭에서 나온 티켓, 필수 케이스 전부의 통과를 조건으로 한 승격이다.
+Taken from A2UI are the feature IDs, the link between cases and features, and the rules of the allowlist. The pending list is also the same idea as A2UI's allowlist: the default is "everything is kept", and only what is not goes on the list. The differences from A2UI are the separation of spec and implementation, the RFC cycle, tickets that come out of gaps, and promotion on the condition that all required cases pass.

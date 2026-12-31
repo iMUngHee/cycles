@@ -1,477 +1,477 @@
-# RFC 기록
+# RFC records
 
-Cycles와 참조 구현의 RFC다. 본문의 "이 저장소"는 참조 구현이 있는 저장소를 뜻한다. `src`와 `scripts` 아래의 경로도 그 저장소의 것이다. 설계하면서 정한 것을 번호를 붙여 적는다. F의 `rfc` 필드가 이 번호를 가리킨다. 결정이 바뀌면 새 번호로 적고, 어느 것을 대체하는지 밝힌다.
+These are the RFCs of Cycles and its reference implementation. "This repository" in the text means the repository that holds the reference implementation. Paths under `src` and `scripts` also belong to that repository. What was decided during the design is written down here with a number. The `rfc` field of an F points to that number. When a decision changes, it is written under a new number that says which one it replaces. The RFCs were written in Korean and translated later. The F hashes in them belong to earlier, Korean revisions of the contracts, so they match none of the files in `spec/features`. The text output that RFC 25 quotes in Korean is given in English in the schema document.
 
-RFC는 F를 만들거나 바꾸거나 종료하는 근거다. F를 바꾸지 않는 프로토콜 문서의 변경은 RFC 없이 문서 변경으로 넣고, 이유는 그 커밋의 메시지에 남긴다. RFC 1~17에는 이 구분을 두기 전에 적은 프로토콜 결정이 섞여 있다.
+An RFC is the grounds for creating, changing or retiring an F. A change to the protocol document that does not change an F goes in as a document change without an RFC, and the reason is left in the message of that commit. RFCs 1 to 17 also contain protocol decisions written before this distinction was made.
 
-## RFC 1. F는 YAML로 적은 계약이고, 파일 하나는 F의 목록이다
+## RFC 1. An F is a contract written in YAML, and one file is a list of Fs
 
-- F는 식별 필드(`id`, `title`, `rfc`), 계약 필드(`description`, `expectations`, `scope`), 자유 필드(`examples`, `notes`, `links`)로 이룬다.
-- 기대(`expectations`)는 입력, 출력, 그것을 검증하는 케이스의 이름을 적는다.
-- F를 파일에 어떻게 나눠 담는지는 저장소가 정한다. F와 파일을 1:1로 맞추지 않는다.
-- 식별자는 저장소 전체에서 하나이고, 케이스 이름 하나는 F 하나에만 속한다.
+- An F consists of identity fields (`id`, `title`, `rfc`), contract fields (`description`, `expectations`, `scope`) and free fields (`examples`, `notes`, `links`).
+- An expectation (`expectations`) states the input, the output and the name of the case that verifies them.
+- How Fs are divided into files is up to the repository. Fs and files are not matched 1:1.
+- An ID is unique in the whole repository, and a case name belongs to only one F.
 
-## RFC 2. F의 리비전은 내용의 해시로 가리킨다
+## RFC 2. A revision of an F is pointed to by a hash of its content
 
-- Git의 커밋 해시를 쓰지 않는다. 스쿼시 머지에서 바뀌기 때문이다.
-- 계약 필드를 정규화해 `c1:sha256:`으로 시작하는 해시를 만든다. 표기만 다른 F는 같은 해시가 나온다.
-- 해시는 저장소에 적어 두지 않고 필요할 때 계산한다. 어느 것이 최신인지는 해시로 알 필요가 없다.
+- Git commit hashes are not used, because they change in a squash merge.
+- The contract fields are normalized to make a hash that starts with `c1:sha256:`. Fs that differ only in notation get the same hash.
+- The hash is not written down in the repository. It is computed when needed. There is no need to know from the hash which one is the latest.
 
-## RFC 3. `scope`는 계약 필드다
+## RFC 3. `scope` is a contract field
 
-- 책임지는 모듈이 늘거나 줄면 계약이 바뀐 것으로 본다.
+- If more or fewer modules are responsible, the contract is considered changed.
 
-## RFC 4. 전환 중인 F만 전환 목록에 적는다
+## RFC 4. Only pending Fs are written in the pending list
 
-- 목록에 없는 F는 적힌 그대로 적용돼 있다.
-- 목록에 오른 F는 `guard`에 적힌 케이스가 통과해야 한다. `guard`는 마지막으로 적용된 계약의 케이스다. 적용된 적이 없으면 비어 있다.
-- 상태는 4가지다. 적용됨, "승인됨, 적용 없음", 갭 있음, 종료 대기.
+- An F that is not on the list is applied exactly as written.
+- For an F on the list, the cases written in `guard` must pass. `guard` holds the cases of the last applied contract. If the F has never been applied, it is empty.
+- There are 4 states: applied, "approved, not applied", gap open and awaiting retirement.
 
-## RFC 5. 깨진 채로 두는 케이스는 기한이 있는 예외 목록에 적는다
+## RFC 5. Cases left broken are written in an exception list with expiry dates
 
-- 항목은 F, 케이스, 추적 이슈, 기한, 사유를 적는다.
-- 예외에 오른 케이스가 통과하면 항목을 지워야 한다. 기한이 지나면 실패한다.
+- An entry states the F, the cases, the tracking issue, the expiry date and the reason.
+- If a case on the exception list passes, the entry must be deleted. Once the expiry date has passed, it is a failure.
 
-## RFC 6. 도구는 F를 읽고 F에 묶인 테스트를 돌린다
+## RFC 6. The tool reads Fs and runs the tests bound to them
 
-- 도구가 하는 일은 여기까지다. 프로젝트 진행 전반을 관리하지 않는다.
-- 도구는 지금 체크아웃된 내용 하나만 본다. 브랜치를 비교하지 않는다.
-- 스펙 변경과 구현 변경의 분리, 전환 목록이 맞게 바뀌었는지, 설정 변경의 확인은 리뷰가 지키는 규칙이다.
-- 어느 케이스가 실패했는지를 케이스 단위로 알린다.
+- That is all the tool does. It does not manage the progress of a project as a whole.
+- The tool looks only at the content that is checked out now. It does not compare branches.
+- The separation of spec changes and implementation changes, whether the pending list changed correctly, and the checking of configuration changes are rules that review upholds.
+- The tool reports which cases failed, case by case.
 
-## RFC 7. 테스트는 F에서 묶는다
+## RFC 7. Tests are bound from the F
 
-- 기대마다 케이스 이름과 실행기 이름을 적는다. 실행기 이름이 가리키는 명령은 설정에 적는다.
-- 실행기 이름은 계약 필드가 아니다. 테스트 도구를 바꾸는 것은 계약의 변경이 아니다.
-- 도구는 케이스를 실행기별로 모아 실행기마다 한 번 부른다. 명령이 실패하면 그 실행기의 케이스를 하나씩 다시 돌려 실패한 케이스를 찾는다.
-- 처음부터 하나씩 돌리는 방식도 둔다. 묶어 돌릴 때는 어느 테스트에도 걸리지 않은 이름이 드러나지 않기 때문이다.
-- 도구는 러너의 결과 형식을 읽지 않는다. 명령의 종료 코드만 본다.
+- Each expectation states a case name and a runner name. The command that the runner name points to is written in the configuration.
+- The runner name is not a contract field. Changing the test tool is not a change of contract.
+- The tool groups the cases by runner and calls each runner once. If the command fails, it runs the cases of that runner again one at a time to find the ones that failed.
+- There is also a mode that runs the cases one at a time from the start, because a name that matches no test does not show when cases run as a group.
+- The tool does not read the result format of the test framework. It looks only at the exit code of the command.
 
-## RFC 8. 설정 파일이 없으면 기본값을 쓴다
+## RFC 8. Without a configuration file, the defaults are used
 
-- 설정은 저장소 루트의 `.cyclesrc`에 둔다. 없으면 기본 경로로 읽는다.
-- 실행기에는 기본값이 없다.
+- The configuration is kept in `.cyclesrc` at the repository root. If it is missing, the tool reads from the default paths.
+- Runners have no default.
 
-## RFC 9. 이 저장소는 자기 F로 자신을 검사한다
+## RFC 9. This repository checks itself with its own Fs
 
-- 이 도구의 동작을 F로 적고, 구현이 끝나면 이 도구로 이 저장소를 검사한다.
-- 구현 언어는 TypeScript다. Node가 `.ts`를 그대로 실행한다.
+- The behavior of this tool is written as Fs, and once the implementation is finished, this repository is checked with this tool.
+- The implementation language is TypeScript. Node runs `.ts` directly.
 
-## RFC 10. 케이스가 실제 테스트로 있는지는 도구가 확인한다
+## RFC 10. The tool checks that a case exists as a real test
 
-- 실행기에 그 실행기의 테스트가 든 파일의 경로를 적을 수 있다. 도구는 통과해야 하는 케이스의 이름이 그 파일에 글자 그대로 있는지 본다.
-- 러너의 종류를 몰라도 되는 방법이다. 걸린 테스트가 없어도 성공으로 끝나는 러너에서 이름이 틀린 케이스가 통과하는 것을 막는다.
-- 아직 요구되지 않는 케이스(전환 목록에 올라 있는 F가 새로 적은 것)는 확인하지 않는다. 그 케이스의 실행기가 설정에 있는지도 보지 않는다. 설정은 F 파일이 아니라서 스펙 변경에 넣을 수 없고, 새 실행기를 쓰는 F를 스펙 변경만으로 넣을 수 있어야 한다.
-- 경로를 적지 않은 실행기는 확인하지 않는다. 테스트 파일이 저장소에 없는 실행기도 있기 때문이다.
+- A runner may list the paths of the files that hold its tests. The tool checks whether the names of the cases that must pass appear literally in those files.
+- This method does not need to know which test framework is used. It prevents a case with a wrong name from passing in a test framework that ends in success even when no test matched.
+- Cases that are not required yet (those newly written by an F on the pending list) are not checked. Whether the runner of such a case is in the configuration is not checked either. The configuration is not an F file, so it cannot go into a spec change, and it must be possible to add an F that uses a new runner with a spec change alone.
+- A runner without paths is not checked, because there are also runners whose test files are not in the repository.
 
-## RFC 11. 판정할 수 없는 입력과 출력의 값을 계약에 적는다
+## RFC 11. The contracts state which inputs allow no verdict and which values the output has
 
-- 읽을 수 없는 입력은 실패가 아니라 판정할 수 없는 것이다.
-- 형식 검사는 스키마 문서가 적은 만큼 엄격하다.
-- `--format json`은 모든 명령이 받는다. 상태는 정해진 영문 값으로 낸다.
-- 가드 안에서 케이스 이름이 겹치지 않는다. 예외 기한의 상한에는 범위가 있다.
-- 설정 파일이 없을 때 기본 경로에서 읽는다는 것과 실행기에 기본값이 없다는 것은 함께 성립한다. 실행기를 가리키는 F가 있으면 설정 없이는 통과하지 못한다.
+- An unreadable input is not a failure. It is something on which no verdict can be given.
+- The format check is as strict as the schema document says.
+- Every command accepts `--format json`. States are given as fixed English values.
+- Case names are not repeated within a guard. The upper limit for expiry dates of exceptions has a range.
+- Reading from the default paths when there is no configuration file and runners having no default both hold at once. If there is an F that points to a runner, the check cannot pass without a configuration.
 
-## RFC 12. 모델 검사도 F에 묶는다
+## RFC 12. Model checking is bound to Fs too
 
-- 프로토콜의 규칙이 지켜야 하는 성질을 F로 적고, TLA+ 모델 검사를 그 케이스로 삼는다.
-- 모델 검사를 케이스 하나씩 돌릴 수 있게 하고, 실행기 하나로 묶는다. 실행기의 종류가 달라도 묶는 방법은 같다는 것을 이 저장소에서 확인한다.
-- 케이스는 `spec/test`에 둔다.
+- The properties that the rules of the protocol must keep are written as Fs, and TLA+ model checks serve as their cases.
+- The model checks can be run one case at a time and are bound with one runner. This repository confirms that the way of binding is the same even when the kind of runner differs.
+- The cases are kept in `spec/test`.
 
-## RFC 13. 실패한 케이스는 실행기의 분류기가 알려 줄 수 있다
+## RFC 13. The classifier of a runner may report the failed cases
 
-- 묶어 돌린 명령이 실패하면 어느 케이스가 실패했는지를 알아야 한다. 하나씩 다시 돌리는 방법은 케이스 하나가 비싼 실행기에서 느리다.
-- 실행기에 분류기 명령을 붙일 수 있다. 분류기는 실패한 케이스 이름을 한 줄에 하나씩 찍는다. 러너의 결과 형식을 읽는 일은 분류기가 하고, 도구는 이름만 읽는다.
-- 분류기의 답을 쓸 수 없으면(답이 없거나, 묶음에 없는 이름이 있거나, 분류기가 실패하면) 하나씩 다시 돌린다. 분류기가 없는 실행기도 그렇다.
-- 분류기는 도구 밖에 둔다. 러너가 바뀌면 분류기만 바꾼다.
+- When a command that ran cases as a group fails, it has to be known which cases failed. Running them again one at a time is slow for a runner in which a single case is expensive.
+- A classifier command may be attached to a runner. The classifier prints the names of the failed cases, one per line. Reading the result format of the test framework is the classifier's job, and the tool reads only the names.
+- If the classifier's answer cannot be used (there is no answer, it contains a name that is not in the group, or the classifier fails), the cases are run again one at a time. The same goes for a runner without a classifier.
+- The classifier is kept outside the tool. When the test framework changes, only the classifier is replaced.
 
-## RFC 14. 실행기를 골라 돌리고, 전환 목록의 항목을 찍어 준다
+## RFC 14. Select which runner to run, and print the pending list entry
 
-- 실행기마다 걸리는 시간과 필요한 환경이 다르다. 실행기를 골라 그 케이스만 돌릴 수 있다.
-- 계약을 바꾸는 스펙 변경은 바꾸기 전의 케이스를 전환 목록에 옮겨 적어야 한다. 도구가 지금 체크아웃된 F에서 그 항목을 찍어 준다. F를 고치기 전에 돌린다.
-- 도구는 항목을 찍을 뿐이다. 전환 목록이 맞게 바뀌었는지는 여전히 리뷰가 본다.
+- Runners differ in how long they take and which environment they need. A runner can be selected so that only its cases run.
+- A spec change that changes a contract has to copy the cases from before the change into the pending list. The tool prints that entry from the F that is checked out now. It is run before the F is edited.
+- The tool only prints the entry. Whether the pending list changed correctly is still looked at in review.
 
-## RFC 15. 이 저장소의 책임 범위는 저장소 루트 기준 경로로 적는다
+## RFC 15. In this repository, areas of responsibility are written as paths from the repository root
 
-- `scope`의 이름이 무엇을 가리키는지는 저장소가 정한다. 도구는 이름을 읽지 않고 F 해시에만 넣는다.
-- 이 저장소는 경로로 적는다. `parse`처럼 이름만 적으면 어느 디렉터리를 뜻하는지 읽는 사람이 알 수 없다.
-- 경로가 실제로 있는지는 도구가 확인하지 않는다.
+- What a name in `scope` refers to is up to the repository. The tool does not interpret the names and only includes them in the F hash.
+- This repository writes them as paths. With only a name such as `parse`, a reader cannot tell which directory is meant.
+- The tool does not check whether the paths really exist.
 
-## RFC 16. 설정 파일의 이름은 `cycles.yaml`이다
+## RFC 16. The configuration file is named `cycles.yaml`
 
-- RFC 8이 정한 `.cyclesrc`를 대체한다. 그 이름은 내용이 YAML이라는 것을 알려 주지 않는다.
-- 형식은 YAML로 둔다. F, 전환 목록, 예외 목록과 같은 형식이고, 주석을 달 수 있고, 긴 명령을 여러 줄로 적을 수 있다.
-- 옛 이름의 파일은 읽지 않는다.
-
-## RFC 17. 지원한다고 적은 환경에서 도는 것을 계약으로 삼는다
-
-- 이 도구는 Node 24.12 이상에서 돈다고 적고 있고, 사용처의 CI는 Linux일 수 있다. 개발은 한 기계의 한 버전에서만 해 왔다.
-- 동작을 바꾸지 않는다. 이미 적어 둔 약속을 확인하는 케이스를 더한다. 검증만 강화하는 변경도 RFC로 다룬다.
-- 케이스는 컨테이너에서 도구의 케이스 전체를 돌린다. 어느 케이스가 깨졌는지는 그 실행의 출력이 알려 준다.
-- 호스트가 이미 그 환경이면 실행기가 건너뛴다. 같은 실행에서 도구의 케이스가 그 환경에서 돌고 있기 때문이다.
+- This replaces `.cyclesrc`, which RFC 8 decided on. That name does not tell that the content is YAML.
+- The format stays YAML. It is the same format as that of the Fs, the pending list and the exception list, it allows comments, and a long command can be written over several lines.
+- A file with the old name is not read.
+
+## RFC 17. Running in the environments stated as supported is made a contract
+
+- This tool states that it runs on Node 24.12 or later, and the CI of those who use it may be Linux. Development has so far been done only on one version on one machine.
+- The behavior does not change. Cases are added that check a promise already written down. A change that only strengthens verification is also handled with an RFC.
+- The cases run all of the tool's cases in a container. The output of that run tells which case broke.
+- If the host already is that environment, the runner skips the run, because the tool's cases are running in that environment in the same run.
 
-## RFC 18. F 파일은 적용된 계약을, 전환 목록은 목표를 담는다
+## RFC 18. F files hold the applied contracts, and the pending list holds the targets
 
-RFC 4를 대체한다. RFC 11의 가드 중복 조항과 RFC 14의 전환 목록 항목을 찍어 주는 부분도 대체한다. 실행기를 골라 돌리는 RFC 14의 나머지는 그대로다.
+This replaces RFC 4. It also replaces the clause of RFC 11 on duplicates in a guard and the part of RFC 14 that prints the pending list entry. The rest of RFC 14, selecting which runner to run, stays as it is.
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-| F             | 기준이 되는 적용된 F 해시                                                    | 전환 목록에서의 처지 |
-| ------------- | ---------------------------------------------------------------------------- | -------------------- |
-| F-CLI-001     | `c1:sha256:07216d443d9daabbeb3345d4e6f21363768d5244790f8d27de151940d5b2dd12` | 목표 없음            |
-| F-FEATURE-003 | `c1:sha256:6d176fa64bdaf85ce4e84406df507f7b2a2ee41dc4d1227a73609048971df966` | 목표 없음            |
-| F-GUARD-001   | `c1:sha256:927090b566fdf3c61d76dbd5d805d38c03838ea6befc00f1afdde719a1f9d0fa` | 목표 없음            |
-| F-HASH-001    | `c1:sha256:3c46221169b6a2c67ace07e155dc1881e4e37992cf4021005181b006ac377b43` | 목표 없음            |
-| F-MODEL-001   | `c1:sha256:91467147dcedbe0709771dc52da354307c28706cf265a48ab234e441bd5a2913` | 목표 없음            |
-| F-MODEL-002   | `c1:sha256:74ea3cfa9ec2e6df542cecdf2cc0989f6725f05aa6154e4bb9ab94f40a0dbf34` | 목표 없음            |
-| F-MODEL-003   | `c1:sha256:883ce120a2f2be0a3f7b38dc37cf26e5190cfdf92ec0c04299a281b659485dcd` | 목표 없음            |
-| F-PENDING-001 | `c1:sha256:95c7d005aaa61e7c15a4e0bea6fc5cd5150138cc4ddfdb117be7083d5d55fc7a` | 목표 없음            |
+| F             | Applied F hash that is the baseline                                          | Status in the pending list |
+| ------------- | ---------------------------------------------------------------------------- | -------------------------- |
+| F-CLI-001     | `c1:sha256:07216d443d9daabbeb3345d4e6f21363768d5244790f8d27de151940d5b2dd12` | No target                  |
+| F-FEATURE-003 | `c1:sha256:6d176fa64bdaf85ce4e84406df507f7b2a2ee41dc4d1227a73609048971df966` | No target                  |
+| F-GUARD-001   | `c1:sha256:927090b566fdf3c61d76dbd5d805d38c03838ea6befc00f1afdde719a1f9d0fa` | No target                  |
+| F-HASH-001    | `c1:sha256:3c46221169b6a2c67ace07e155dc1881e4e37992cf4021005181b006ac377b43` | No target                  |
+| F-MODEL-001   | `c1:sha256:91467147dcedbe0709771dc52da354307c28706cf265a48ab234e441bd5a2913` | No target                  |
+| F-MODEL-002   | `c1:sha256:74ea3cfa9ec2e6df542cecdf2cc0989f6725f05aa6154e4bb9ab94f40a0dbf34` | No target                  |
+| F-MODEL-003   | `c1:sha256:883ce120a2f2be0a3f7b38dc37cf26e5190cfdf92ec0c04299a281b659485dcd` | No target                  |
+| F-PENDING-001 | `c1:sha256:95c7d005aaa61e7c15a4e0bea6fc5cd5150138cc4ddfdb117be7083d5d55fc7a` | No target                  |
 
-F-GUARD-001은 종료한다. 나머지는 계약을 바꾼다. F-PENDING-002, F-PENDING-003, F-PENDING-004, F-MODEL-004는 새 F다. 기대가 많은 F를 뜻이 다른 것끼리 나눠 적는다.
+F-GUARD-001 is retired. The contracts of the others change. F-PENDING-002, F-PENDING-003, F-PENDING-004 and F-MODEL-004 are new Fs. An F with many expectations is split so that those with different meanings are written separately.
 
-### 왜 바꾸나
+### Why change
 
-지금은 F 파일이 승인된 목표를 담고, 전환 목록이 마지막으로 적용된 계약의 케이스 이름(가드)을 담는다. 써 보니 이렇다.
+At present the F files hold the approved targets, and the pending list holds the case names of the last applied contract (the guard). Using it showed the following.
 
-- 계약을 바꾸면 F 파일에서 옛 계약의 입력과 출력이 사라진다. 갭인 동안 "지금 보장되는 동작"을 글로 읽을 수 없다.
-- 계약을 바꿀 때마다 옛 케이스와 실행기를 가드로 옮겨 적어야 한다. 틀리게 적어도 도구는 모른다.
-- "지금 무엇이 보장되는가"를 알려면 F 파일과 전환 목록을 함께 읽고 상태 표로 계산해야 한다.
+- When a contract is changed, the input and output of the old contract disappear from the F file. While the gap is open, "the behavior that is guaranteed now" cannot be read in writing.
+- Every time a contract is changed, the old cases and runners have to be copied into the guard. If they are written wrongly, the tool does not know.
+- To find out "what is guaranteed now", one has to read the F files and the pending list together and work it out from the state table.
 
-### 무엇으로 바꾸나
+### What it changes to
 
-- F 파일(`spec/features`)은 지금 코드가 지키는 계약을 담는다. 여기 적힌 케이스는 모두 통과해야 한다. 예외에 오른 케이스만 뺀다.
-- 전환 목록(`spec/pending.yaml`)은 승인됐지만 아직 구현되지 않은 것을 담는다. `features`는 목표인 F의 목록이고 F 파일의 F와 같은 모양이다. `retire`는 종료할 F의 식별자 목록이다. 두 키 모두 생략할 수 있다. 파일이 없거나, 내용이 비었거나, `{}`이면 아무것도 없는 것이다. 도구는 목표가 적은 케이스를 돌리지 않는다.
-- 전환 목록에 오른 식별자는 F 파일에 자리가 있다. 자리는 `pending: true`다. `pending`은 F 파일의 F에만 적고 값은 `true`뿐이다. 자리가 없는 F에는 `pending`을 적지 않는다. 목표에는 적지 않는다.
-  - 새 F는 F 파일에 `id`와 `pending: true`만 적는다. 계약은 전환 목록의 목표에만 있다.
-  - 바꿀 F와 종료할 F는 F 파일의 계약을 그대로 두고 `pending: true`를 더한다. 승격이나 종료 정리가 끝날 때까지 그 계약이 지켜져야 하기 때문이다.
-- 승격은 목표를 F 파일로 옮기는 일이다. 옮기면서 `pending: true`를 지운다.
+- The F files (`spec/features`) hold the contracts that the code keeps now. All cases written here must pass. Only cases on the exception list are left out.
+- The pending list (`spec/pending.yaml`) holds what is approved but not yet implemented. `features` is the list of the Fs that are targets, in the same shape as an F in an F file. `retire` is the list of the IDs of the Fs to retire. Both keys may be omitted. If the file is missing, is empty or is `{}`, there is nothing on the list. The tool does not run the cases written in a target.
+- An ID on the pending list has a placeholder in the F file. The placeholder is `pending: true`. `pending` is written only on an F in an F file, and its only value is `true`. On an F without a placeholder, `pending` is not written. It is not written on a target.
+  - For a new F, the F file has only `id` and `pending: true`. The contract is only in the target on the pending list.
+  - For an F to change or to retire, the contract in the F file stays as it is and `pending: true` is added. This is because that contract must be kept until the promotion or the retirement cleanup is finished.
+- Promotion is moving the target into the F file. `pending: true` is deleted in the move.
 
-상태는 알려 주는 값이다. 이 표에 없는 조합은 구조 오류다.
+The state is a value that is reported. A combination that is not in this table is a structure error.
 
-| F 파일                        | 전환 목록         | 상태              |
-| ----------------------------- | ----------------- | ----------------- |
-| 계약이 있고 `pending`이 없다  | 없음              | 적용됨            |
-| `id`와 `pending: true`만 있다 | `features`에 있음 | 승인됨, 적용 없음 |
-| 계약이 있고 `pending: true`다 | `features`에 있음 | 갭 있음           |
-| 계약이 있고 `pending: true`다 | `retire`에 있음   | 종료 대기         |
+| F file                             | Pending list  | State                 |
+| ---------------------------------- | ------------- | --------------------- |
+| Has a contract and no `pending`    | Not there     | Applied               |
+| Has only `id` and `pending: true`  | In `features` | Approved, not applied |
+| Has a contract and `pending: true` | In `features` | Gap open              |
+| Has a contract and `pending: true` | In `retire`   | Awaiting retirement   |
 
-### 변경 종류마다 할 수 있는 일
+### What each kind of change can do
 
-전환 목록에 목표나 종료 요청을 더하거나, 고치거나, 승격이나 종료 정리 없이 빼면 스펙 변경이다. 스펙 변경은 전환 목록과 F 파일의 자리(`id`와 `pending: true`)만 바꾼다. F 파일에 적힌 계약과, 계약을 가진 식별자의 집합을 바꾸지 않는다.
+A change that adds or edits a target or a retirement request on the pending list, or removes one without promotion or retirement cleanup, is a spec change. A spec change changes only the pending list and the placeholders in the F files (`id` and `pending: true`). It does not change the contracts written in the F files, nor the set of IDs that have a contract.
 
-| 지금의 상태       | 스펙 변경이 할 수 있는 일                       | 뒤의 상태         |
-| ----------------- | ----------------------------------------------- | ----------------- |
-| 없음              | 새 F의 목표와 자리를 더한다                     | 승인됨, 적용 없음 |
-| 승인됨, 적용 없음 | 목표를 고친다                                   | 승인됨, 적용 없음 |
-| 승인됨, 적용 없음 | 목표와 자리를 뺀다 (철회)                       | 없음              |
-| 적용됨            | 목표를 더하고 `pending: true`를 더한다          | 갭 있음           |
-| 적용됨            | `retire`에 올리고 `pending: true`를 더한다      | 종료 대기         |
-| 갭 있음           | 목표를 고친다                                   | 갭 있음           |
-| 갭 있음           | 목표와 `pending: true`를 뺀다 (철회)            | 적용됨            |
-| 갭 있음           | 목표를 빼고 `retire`에 올린다                   | 종료 대기         |
-| 종료 대기         | `retire`에서 빼고 `pending: true`를 뺀다 (취소) | 적용됨            |
-| 종료 대기         | `retire`에서 빼고 목표를 더한다                 | 갭 있음           |
+| Current state         | What a spec change can do                                   | State afterwards      |
+| --------------------- | ----------------------------------------------------------- | --------------------- |
+| None                  | Add the target and the placeholder of a new F               | Approved, not applied |
+| Approved, not applied | Edit the target                                             | Approved, not applied |
+| Approved, not applied | Remove the target and the placeholder (withdraw)            | None                  |
+| Applied               | Add a target and add `pending: true`                        | Gap open              |
+| Applied               | Put it into `retire` and add `pending: true`                | Awaiting retirement   |
+| Gap open              | Edit the target                                             | Gap open              |
+| Gap open              | Remove the target and `pending: true` (withdraw)            | Applied               |
+| Gap open              | Remove the target and put it into `retire`                  | Awaiting retirement   |
+| Awaiting retirement   | Remove it from `retire` and remove `pending: true` (cancel) | Applied               |
+| Awaiting retirement   | Remove it from `retire` and add a target                    | Gap open              |
 
-그 밖의 변경은 구현 변경이다. 구현 변경이 F 파일의 계약이나 전환 목록을 바꾸는 길은 승격과 종료 정리뿐이다. 승격과 종료 정리에 따라 전환 목록에서 항목이 빠지는 것은 구현 변경에 든다.
+Every other change is an implementation change. The only ways for an implementation change to change a contract in an F file or the pending list are promotion and retirement cleanup. Taking an entry off the pending list as part of promotion or retirement cleanup belongs to the implementation change.
 
-| 지금의 상태       | 구현 변경이 할 수 있는 일                              | 뒤의 상태 |
-| ----------------- | ------------------------------------------------------ | --------- |
-| 승인됨, 적용 없음 | 승격. F 파일의 자리를 목표로 바꾸고 전환 목록에서 뺀다 | 적용됨    |
-| 갭 있음           | 승격. F 파일의 그 F를 목표로 바꾸고 전환 목록에서 뺀다 | 적용됨    |
-| 종료 대기         | 종료 정리. F 파일에서 그 F를 지우고 `retire`에서 뺀다  | 없음      |
+| Current state         | What an implementation change can do                                                              | State afterwards |
+| --------------------- | ------------------------------------------------------------------------------------------------- | ---------------- |
+| Approved, not applied | Promotion. Replace the placeholder in the F file with the target and take it off the pending list | Applied          |
+| Gap open              | Promotion. Replace that F in the F file with the target and take it off the pending list          | Applied          |
+| Awaiting retirement   | Retirement cleanup. Delete that F from the F file and remove it from `retire`                     | None             |
 
-- 승격으로 옮긴 F의 F 해시는 옮기기 전 목표의 F 해시와 같다.
-- 구현 변경은 목표나 종료 요청을 더하지 않고, 고치지 않고, 승격이나 종료 정리 없이 빼지 않는다. 승격하거나 종료 정리하는 F가 아닌 다른 F의 목표와 종료 요청도 건드리지 않는다.
-- 승격하는 F에 걸린 예외 항목을 남기지 않는다.
-- 식별자는 바꾸지 않는다. 종료한 식별자는 다시 쓰지 않는다.
-- F 파일의 제목, 근거 RFC, 자유 필드는 어느 변경에서든 직접 고칠 수 있다. 계약 필드만 승격을 거친다. 실행기 이름을 바꾸는 변경은, 스펙 변경이든 구현 변경이든 그 변경 요청의 리뷰어가 같은 테스트가 도는지 확인한다.
-- 기준 브랜치의 지금 끝을 그대로 다른 브랜치로 올리는 변경 요청에는 위의 규칙을 적용하지 않는다. 그 안의 변경은 기준 브랜치에 들어올 때 하나씩 리뷰됐다. 옛 시점이나 일부만 올리는 변경 요청에는 그대로 적용한다.
+- The F hash of a promoted F is the same as the F hash of the target before the move.
+- An implementation change does not add or edit a target or a retirement request, and does not remove one without promotion or retirement cleanup. It also does not touch the targets and retirement requests of any F that it does not promote or clean up.
+- No exception entry for an F that is promoted is left behind.
+- IDs never change. The ID of a retired F is not used again.
+- The title, the RFC numbers and the free fields in an F file may be edited directly in any change. Only the contract fields go through promotion. For a change that changes a runner name, whether it is a spec change or an implementation change, the reviewer of that change request checks that the same tests run.
+- The rules above do not apply to a change request that brings the current tip of the integration branch, unmodified, to another branch. The changes in it were reviewed one by one when they entered the integration branch. The rules apply as usual to a change request that brings an older point or only a part.
 
-이 규칙들은 변경의 앞과 뒤를 비교해야 해서 리뷰가 지킨다. 리뷰는 `cycles hash`(적용된 계약)와 `cycles hash --pending`(목표)의 앞뒤를 대조한다. 해시가 같아도 케이스가 새 입력과 출력을 실제로 검증하는지는 해시로 알 수 없다. 구현 리뷰는 승격하는 목표와, 구현과 테스트가 대상으로 삼은 계약이 같은지를 지금처럼 확인한다.
+These rules need a comparison of the state before and after a change, so review upholds them. Review compares `cycles hash` (applied contracts) and `cycles hash --pending` (targets) before and after. Even if the hashes are the same, the hash cannot tell whether the cases really verify the new input and output. As now, implementation review checks that the target being promoted is the same as the contract that the implementation and the tests were made for.
 
-### 도구가 한 시점에서 확인하는 것
+### What the tool checks at a single point in time
 
-- F 파일의 F와 전환 목록의 목표가 형식에 맞다. 목표는 F와 같은 형식이고 `runner`도 필수다. 전환 목록의 최상위는 `features`와 `retire`만 가진 맵이거나 비어 있다. 두 키의 값은 목록이다.
-- 자리만 잡은 F는 `id`와 `pending: true`만 가진다.
-- F 파일의 자리와 전환 목록이 서로 맞는다. `pending: true`인 식별자는 `features`나 `retire`에 있다. `features`나 `retire`의 식별자는 F 파일에 `pending: true`로 있다. 자리만 잡은 F는 `features`에 있다. `retire`의 식별자는 계약을 가진 F다.
-- 식별자가 F 파일 안에서 겹치지 않는다. `features` 안에서 겹치지 않는다. `retire` 안에서 겹치지 않는다. 한 식별자가 `features`와 `retire`에 함께 있지 않다.
-- 목표의 F 해시가 F 파일의 같은 식별자의 F 해시와 다르다. 같으면 바뀌는 것이 없는 목표다. 제목이나 근거 RFC나 실행기 이름만 고치려면 F 파일에서 직접 고친다.
-- 한 F 안에서 케이스 이름이 겹치지 않는다. 목표 안에서도 그렇다.
-- 케이스 이름 하나는 식별자 하나에만 속한다. 지금의 F 파일에서 한 번 보고, 전환 목록을 모두 적용한 뒤의 모습에서 한 번 본다. 뒤의 모습은 F 파일에서 `retire`의 F를 빼고, 목표가 있는 식별자의 F를 목표로 바꾼 것이다. 지금의 F 파일에서 겹치면 목표가 그것을 풀어 주더라도 실패다.
-- 실행기가 설정에 있는지, 케이스 이름이 실행기의 `files`에 있는지는 F 파일의 케이스만 본다. `files`가 없는 실행기는 지금처럼 확인하지 않는다. 목표의 케이스는 보지 않는다.
-- F 파일의 케이스가 통과한다. 예외의 케이스는 F 파일의 케이스여야 하고, 실제로 실패해야 하고, 기한 안이어야 한다.
+- The Fs in the F files and the targets on the pending list match the format. A target has the same format as an F, and `runner` is required there too. The top level of the pending list is a map that has only `features` and `retire`, or it is empty. The values of both keys are lists.
+- An F that is only a placeholder has only `id` and `pending: true`.
+- The placeholders in the F files and the pending list match. An ID with `pending: true` is in `features` or `retire`. An ID in `features` or `retire` is in an F file with `pending: true`. An F that is only a placeholder is in `features`. An ID in `retire` is that of an F that has a contract.
+- IDs are not repeated within the F files. They are not repeated within `features`. They are not repeated within `retire`. One ID is not in both `features` and `retire`.
+- The F hash of a target differs from the F hash of the same ID in the F files. If they are the same, it is a target that changes nothing. To edit only the title, the RFC numbers or a runner name, edit them directly in the F file.
+- Case names are not repeated within one F. The same holds within a target.
+- A case name belongs to only one ID. This is checked once on the current F files and once on the state after the whole pending list has been applied. That later state is the F files with the Fs in `retire` removed and the F of each ID that has a target replaced by the target. A duplicate in the current F files is a failure even if a target would resolve it.
+- Whether the runner is in the configuration and whether the case name is in the `files` of the runner are checked only for the cases in the F files. A runner without `files` is not checked, as now. The cases of a target are not looked at.
+- The cases in the F files pass. A case on the exception list must be a case in the F files, must really fail and must be within its expiry date.
 
-### 함께 승격해야 하는 경우
+### When Fs have to be promoted together
 
-케이스를 F 사이에서 옮기는 목표는 따로 승격할 수 없을 때가 있다. A가 x를, B가 y를 갖고 있고 목표가 A는 y, B는 x라면, 하나만 승격하면 x나 y가 두 F에 속하게 되어 도구가 실패한다. 이런 목표는 한 구현 변경에서 함께 승격한다. A를 종료하면서 새 B가 A의 케이스를 가져가는 경우도 종료 정리와 승격을 함께 한다. 지금 방식은 이런 이동을 적을 수 없었다.
+Targets that move cases between Fs sometimes cannot be promoted separately. If A has x and B has y, and the targets are y for A and x for B, then promoting only one of them makes x or y belong to two Fs, and the tool fails. Such targets are promoted together in one implementation change. When A is retired and a new B takes over the cases of A, the retirement cleanup and the promotion are also done together. The current scheme could not express such a move.
 
-한쪽으로만 옮기는 경우도 같다. A가 x와 a를, B가 b를 갖고 있고 목표가 A는 a, B는 x와 b라면, A만 먼저 승격해도 케이스가 겹치지 않아 도구가 통과한다. 그런데 B를 승격할 때까지 x는 어느 적용된 계약에도 없어서 돌지 않는다. 그래서 규칙을 둔다. 케이스가 지금의 F에서 다른 F의 목표로 옮겨 가면, 내주는 F의 승격이나 종료 정리와 받는 F의 승격을 같은 구현 변경에서 한다. 변경의 앞과 뒤를 봐야 알 수 있어서 구현 리뷰가 확인한다.
+The same goes for a move in only one direction. If A has x and a, and B has b, and the target of A has a while the target of B has x and b, then promoting only A first causes no duplicate case, and the tool passes. But until B is promoted, x is in no applied contract and does not run. That is why there is a rule. If a case moves from its current F to the target of another F, the promotion or retirement cleanup of the F that gives it up and the promotion of the F that receives it happen in the same implementation change. This can only be seen by looking at the state before and after the change, so implementation review checks it.
 
-### 병렬 RFC의 기준
+### Baselines of parallel RFCs
 
-RFC는 영향받는 F마다 기준을 적는다. 기준은 적용된 F 해시와, 전환 목록에서의 그 식별자의 처지(목표의 F 해시, 목표 없음, 종료 대기)다. 스펙 변경의 리뷰어는 머지하기 전에 대상 브랜치의 지금 값과 대조한다. 두 RFC가 같은 식별자에 목표를 올려 둘 다 들어가면 `features` 안에서 식별자가 겹쳐 도구가 실패한다.
+An RFC states a baseline for each affected F. The baseline is the applied F hash and the status of that ID in the pending list (the F hash of the target, no target, or awaiting retirement). The reviewer of the spec change compares it with the current values on the target branch before merging. If two RFCs put a target on the list for the same ID and both go in, the ID is repeated within `features` and the tool fails.
 
-### 잃는 것
+### What is lost
 
-지금 방식에서는 구현 변경이 전환 목록에서 항목을 지우면 그 F의 목표가 곧바로 통과해야 하는 케이스가 됐다. 지우는 것이 곧 검증을 요구하는 일이었다. 새 방식에서는 목표만 빠지면 F 파일의 자리와 어긋나 도구가 실패한다. 실수로 빠지는 경우는 여기서 잡힌다. 목표와 자리를 함께 지우는 것은 승인된 것을 일부러 없애는 일이고, 도구가 막지 않는다. 그런 변경은 리뷰와 저장소의 보호 규칙이 다룬다.
+In the current scheme, when an implementation change deleted an entry from the pending list, the target of that F at once became the cases that must pass. Deleting an entry was the same as asking for verification. In the new scheme, if only the target is removed, it no longer matches the placeholder in the F file, and the tool fails. Removal by mistake is caught here. Deleting the target together with the placeholder is deliberately removing something approved, and the tool does not prevent it. Review and the repository's protection rules deal with such a change.
 
-### 명령
+### Commands
 
-- `cycles hash`는 F 파일에서 계약을 가진 F의 식별자와 F 해시를 찍는다. 식별자를 주면 그 F만 찍는다. 그 식별자에 적용된 계약이 없으면 종료 코드 2다.
-- `cycles hash --pending`은 목표의 식별자와 F 해시를 찍고, 종료할 식별자를 `retire`라는 단어와 함께 찍는다. `--format json`이면 `features`(목표마다 `id`, `hash`)와 `retire`(식별자의 목록)를 가진 문서다. 식별자를 주면 그것만 찍는다. 그 식별자가 전환 목록에 없으면 종료 코드 2다.
-- `cycles test`는 식별자마다 상태를 알린다. 자리만 잡은 F의 식별자를 주면 그 상태를 알리고 케이스는 돌리지 않는다. JSON에서 식별자마다 `hash`와 `target` 키가 항상 있다. `hash`는 적용된 F 해시이고 적용된 계약이 없으면 `null`이다. `target`은 목표의 F 해시이고 목표가 없으면 `null`이다.
-- `cycles guard`를 없앤다. 옮겨 적을 가드가 없다. 그 명령을 주면 없는 명령으로 다룬다.
+- `cycles hash` prints the IDs and F hashes of the Fs in the F files that have a contract. If an ID is given, it prints only that F. If that ID has no applied contract, the exit code is 2.
+- `cycles hash --pending` prints the IDs and F hashes of the targets, and prints the IDs to retire together with the word `retire`. With `--format json` it is a document that has `features` (`id` and `hash` for each target) and `retire` (a list of IDs). If an ID is given, it prints only that one. If that ID is not on the pending list, the exit code is 2.
+- `cycles test` reports a state for each ID. If the ID of an F that is only a placeholder is given, it reports that state and runs no cases. In JSON, the keys `hash` and `target` are always there for each ID. `hash` is the applied F hash, and it is `null` if there is no applied contract. `target` is the F hash of the target, and it is `null` if there is no target.
+- `cycles guard` is removed. There is no guard to copy any more. If that command is given, it is treated as a command that does not exist.
 
-## RFC 19. F에 연관된 F를 적을 수 있다
+## RFC 19. An F may state related Fs
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-F-RELATED-001은 새 F다. 다른 F의 계약은 바꾸지 않는다.
+F-RELATED-001 is a new F. The contracts of other Fs do not change.
 
-### 왜 넣나
+### Why add it
 
-여러 기능이 얽힌 동작은 그 자체를 F 하나로 적는다. 케이스 하나는 F 하나에만 속하므로, 그 F가 어느 F들과 얽혀 있는지는 케이스로 드러나지 않는다. `scope`는 "어느 코드를 고칠 때 이 F를 봐야 하나"를 알려 주지만, "이 F를 바꿀 때 어느 F를 함께 봐야 하나"는 알려 주지 않는다.
+Behavior in which several features are intertwined is written as one F of its own. A case belongs to only one F, so the cases do not show which Fs that F is intertwined with. `scope` answers "for edits to which code does this F have to be looked at?", but it does not answer "which Fs have to be looked at together when this F is changed?".
 
-### 무엇을 넣나
+### What is added
 
-- F에 자유 필드 `related`를 둔다. 연관된 F의 식별자 목록이다. 생략할 수 있고 빈 목록이어도 된다.
-- 계약이 아니다. F 해시에 들어가지 않는다.
-- 방향은 한쪽이다. A가 B를 적었다고 B가 A를 적어야 하는 것은 아니다.
-- 자리만 잡은 F는 `id`와 `pending: true`만 가지므로 `related`를 적지 않는다.
+- An F has a free field `related`. It is a list of the IDs of related Fs. It may be omitted, and it may be an empty list.
+- It is not part of the contract. It does not go into the F hash.
+- The direction is one-way. That A states B does not mean that B has to state A.
+- An F that is only a placeholder has only `id` and `pending: true`, so `related` is not written on it.
 
-### 도구가 한 시점에서 확인하는 것
+### What the tool checks at a single point in time
 
-- 형식: `related`는 F의 식별자 꼴인 값의 목록이다. 자기 자신의 식별자를 적지 않는다. 같은 식별자를 두 번 적지 않는다. F 파일의 F와 전환 목록의 목표 모두에서 본다.
-- 있는 식별자인가: F 파일의 F가 적은 식별자는 F 파일에 있어야 한다. 계약을 가진 F든 자리만 잡은 F든 된다.
-- 전환 목록의 목표가 적은 식별자가 F 파일에 있는지는 보지 않는다. 목표는 아직 적용되지 않은 계약이고, 승격으로 F 파일에 들어온 뒤부터 본다.
+- Format: `related` is a list of values that have the form of an F ID. An F does not state its own ID. It does not state the same ID twice. This is checked for both the Fs in the F files and the targets on the pending list.
+- Whether the ID exists: an ID stated by an F in an F file must be in the F files. Both an F that has a contract and an F that is only a placeholder will do.
+- Whether an ID stated by a target on the pending list is in the F files is not checked. A target is a contract that is not applied yet, and it is checked from the time it enters the F file through promotion.
 
-연관된 F가 바뀌었을 때 알려 주는 일은 하지 않는다.
+The tool does not give notice when a related F has changed.
 
-### 누가 고치나
+### Who edits it
 
-- F 파일의 F에 적힌 `related`는 다른 자유 필드처럼 어느 변경에서든 직접 고칠 수 있다.
-- 전환 목록의 목표에 적힌 `related`는 목표의 일부다. 목표를 고치는 것은 스펙 변경이다 (RFC 18).
-- 승격할 때 적용된 F와 목표의 `related`가 다를 수 있다. 목표를 올린 뒤에 적용된 F의 `related`를 직접 고친 경우가 그렇다. 승격한 F의 `related`는 승격하는 변경이 정한다. 목표에 적힌 것에서 시작하고, 적용된 F에만 있던 참조가 여전히 맞으면 더한다. `related`는 F 해시에 들지 않으므로 승격한 F의 해시가 목표의 해시와 같다는 규칙에 걸리지 않는다. 빠뜨린 참조가 없는지는 구현 리뷰가 본다.
-- 종료 정리로 F를 지우거나, 스펙 변경으로 새 F의 목표와 자리를 철회하면, F 파일에서 그 식별자를 적은 `related`가 구조 오류가 된다. 지우는 변경이 그 `related`를 함께 고친다. 자유 필드라서 구현 변경에서도 스펙 변경에서도 고칠 수 있다. 목표에 적힌 참조는 도구가 보지 않으므로 걸리지 않고, 그 목표를 승격할 때 정리한다.
-- 식별자는 바꿀 수 없다 (RFC 18). 이름을 바꾸려고 F를 종료하고 새 F를 만들면, 옛 식별자를 적은 `related`도 손으로 고친다.
+- The `related` written on an F in an F file may be edited directly in any change, like the other free fields.
+- The `related` written in a target on the pending list is part of the target. Editing a target is a spec change (RFC 18).
+- At promotion, the `related` of the applied F and that of the target may differ. This happens when the `related` of the applied F was edited directly after the target was put on the list. The change that promotes decides the `related` of the promoted F. It starts from what is written in the target and adds the references that were only in the applied F if they are still right. `related` does not go into the F hash, so this does not conflict with the rule that the hash of the promoted F is the same as the hash of the target. Implementation review looks at whether any reference was left out.
+- When a retirement cleanup deletes an F, or a spec change withdraws the target and the placeholder of a new F, any `related` in the F files that states that ID becomes a structure error. The change that deletes it also fixes that `related`. It is a free field, so it can be edited in an implementation change as well as in a spec change. The tool does not look at references written in a target, so they are not caught, and they are put in order when that target is promoted.
+- An ID cannot be changed (RFC 18). If an F is retired and a new F is created in order to change the name, any `related` that states the old ID is fixed by hand too.
 
-## RFC 20. 여러 동작을 담은 F를 동작마다 나눈다
+## RFC 20. Split Fs that hold several behaviors into one F per behavior
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-| F             | 기준이 되는 적용된 F 해시                                                    | 전환 목록에서의 처지 |
-| ------------- | ---------------------------------------------------------------------------- | -------------------- |
-| F-CLI-001     | `c1:sha256:b14aa0c9b5d0b153130d7b3e76879461562375930aec4fe4109dcb101056c9cd` | 목표 없음            |
-| F-FEATURE-003 | `c1:sha256:756c9f83c64a5ab8f622e70366f2b1b8dee3aca560afc8768e15a1d515262f1f` | 목표 없음            |
-| F-HASH-001    | `c1:sha256:bf77492063c7bd14691aac1fcaa6e1606443a7c5fa0799122cc398523b83d1b6` | 목표 없음            |
-| F-RELATED-001 | `c1:sha256:b8e3b51d0c8c18e3e8f15f2d948cc8550d13a7e6b3a5e1900b67dd3f990efe6f` | 목표 없음            |
-| F-RUN-001     | `c1:sha256:3fd6b884c51c4f922b624919feaa038c774281a33a7d29d79897a6d48368019d` | 목표 없음            |
-| F-RUN-002     | `c1:sha256:d5707eb0ff69a38747e6e1e4a1c8cc6320c4e6ce87007ad290df22fa8d39f63c` | 목표 없음            |
+| F             | Applied F hash that is the baseline                                          | Status in the pending list |
+| ------------- | ---------------------------------------------------------------------------- | -------------------------- |
+| F-CLI-001     | `c1:sha256:b14aa0c9b5d0b153130d7b3e76879461562375930aec4fe4109dcb101056c9cd` | No target                  |
+| F-FEATURE-003 | `c1:sha256:756c9f83c64a5ab8f622e70366f2b1b8dee3aca560afc8768e15a1d515262f1f` | No target                  |
+| F-HASH-001    | `c1:sha256:bf77492063c7bd14691aac1fcaa6e1606443a7c5fa0799122cc398523b83d1b6` | No target                  |
+| F-RELATED-001 | `c1:sha256:b8e3b51d0c8c18e3e8f15f2d948cc8550d13a7e6b3a5e1900b67dd3f990efe6f` | No target                  |
+| F-RUN-001     | `c1:sha256:3fd6b884c51c4f922b624919feaa038c774281a33a7d29d79897a6d48368019d` | No target                  |
+| F-RUN-002     | `c1:sha256:d5707eb0ff69a38747e6e1e4a1c8cc6320c4e6ce87007ad290df22fa8d39f63c` | No target                  |
 
-F-FEATURE-004, F-HASH-002, F-HASH-003, F-RELATED-002, F-RUN-003은 새 F다. 도구의 동작은 바꾸지 않는다. 케이스를 F 사이에서 옮기고, 각 F의 설명과 책임 범위를 그 F의 케이스에 맞춘다.
+F-FEATURE-004, F-HASH-002, F-HASH-003, F-RELATED-002 and F-RUN-003 are new Fs. The behavior of the tool does not change. Cases are moved between Fs, and the description and the area of responsibility of each F are fitted to the cases of that F.
 
-### 왜 나누나
+### Why split
 
-저장소 관리자의 요청이다. 큰 F는 프로젝트 관리를 위해 나누고, 여러 F가 맞물리는 시나리오가 필요하면 별도 F로 딴다.
+The repository maintainer asked for it. Large Fs are split for the sake of project management, and if a scenario in which several Fs interlock is needed, it is taken out into a separate F.
 
-F 하나가 여러 동작을 담으면, 그 가운데 하나를 바꿀 때도 F 전체가 갭이 되고 티켓과 리뷰가 상관없는 케이스까지 함께 다룬다. 설명도 여러 동작을 한 문단에 섞어 적게 된다.
+If one F holds several behaviors, then changing just one of them opens a gap for the whole F, and tickets and review deal with unrelated cases as well. The description also ends up mixing several behaviors in one paragraph.
 
-### 나누는 기준
+### Criteria for splitting
 
-- F 하나는 자기 동작 하나를 본다. 따로 바뀔 수 있는 동작은 F를 나눈다.
-- 여러 F의 동작이 맞물려야 성립하는 시나리오는 그것을 F 하나로 따로 적고, `related`에 걸친 F를 적는다.
-- 한 규칙의 여러 사례는 나누지 않는다.
+- One F looks at one behavior of its own. Behaviors that can change separately get separate Fs.
+- A scenario that holds only when the behaviors of several Fs interlock is written separately as one F, and `related` states the Fs it spans.
+- Several instances of one rule are not split.
 
-### 무엇을 나누나
+### What is split
 
-| 지금의 F      | 남는 동작                                    | 옮겨 가는 케이스와 받는 F                                                                         |
-| ------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| F-HASH-001    | F 해시의 계산                                | `cycles hash`의 식별자 선택과 출력은 새 F-HASH-002로, `cycles hash --pending`은 새 F-HASH-003으로 |
-| F-RELATED-001 | `related`의 형식, F 해시에 들지 않음         | `related`에 적은 식별자가 F 파일에 있는지는 새 F-RELATED-002로                                    |
-| F-FEATURE-003 | 기대의 실행기 이름과 설정의 실행기           | 케이스 이름이 실행기의 테스트 파일에 있는지는 새 F-FEATURE-004로                                  |
-| F-RUN-001     | 실행기별로 묶어 돌리고 하나씩 다시 돌려 찾기 | 분류기는 새 F-RUN-003으로                                                                         |
-| F-CLI-001     | 종료 코드와 출력 형식                        | 자리만 잡은 F의 식별자를 `cycles test`에 주는 케이스는 식별자로 골라 돌리는 F-RUN-002로           |
+| Current F     | Behavior that stays                                                                    | Cases that move and the F that receives them                                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-HASH-001    | Computing the F hash                                                                   | Selecting IDs in `cycles hash` and its output go to the new F-HASH-002, `cycles hash --pending` to the new F-HASH-003                        |
+| F-RELATED-001 | The format of `related`, and that it does not go into the F hash                       | Whether the IDs stated in `related` are in the F files goes to the new F-RELATED-002                                                         |
+| F-FEATURE-003 | The runner name of an expectation and the runners in the configuration                 | Whether the case name is in the test files of the runner goes to the new F-FEATURE-004                                                       |
+| F-RUN-001     | Running cases grouped by runner, and running them again one at a time to find failures | The classifier goes to the new F-RUN-003                                                                                                     |
+| F-CLI-001     | Exit codes and output format                                                           | The case that gives `cycles test` the ID of an F that is only a placeholder goes to F-RUN-002, which is about running what is selected by ID |
 
-F-HASH-003은 해시 계산, `cycles hash`의 출력, 전환 목록의 형식이 맞물리는 동작이라 `related`에 F-HASH-001, F-HASH-002, F-PENDING-002를 적는다. F-RUN-003은 `--each`와 분류기의 관계를 담으므로 F-RUN-001, F-RUN-002를 적는다.
+F-HASH-003 is behavior in which computing the hash, the output of `cycles hash` and the format of the pending list interlock, so its `related` states F-HASH-001, F-HASH-002 and F-PENDING-002. F-RUN-003 holds the relation between `--each` and the classifier, so it states F-RUN-001 and F-RUN-002.
 
-### 나누지 않는 것
+### What is not split
 
-- F-MODEL-002와 F-MODEL-004는 "규칙 하나를 빼면 그 규칙이 지키던 성질이 깨진다"는 한 동작의 사례들이다.
-- F-PENDING-004는 케이스 하나가 지금과 전환 목록을 모두 적용한 뒤에 F 하나에만 속한다는 한 규칙이다.
-- F-FEATURE-001, F-EXCEPT-001도 한 동작을 본다.
+- F-MODEL-002 and F-MODEL-004 are instances of one behavior: "if one rule is left out, the property that the rule kept breaks".
+- F-PENDING-004 is one rule: a case belongs to only one F, both now and after the whole pending list has been applied.
+- F-FEATURE-001 and F-EXCEPT-001 also look at one behavior each.
 
-### 승격
+### Promotion
 
-케이스가 지금의 F에서 다른 F의 목표로 옮겨 가므로, 영향받는 F 6개와 새 F 5개를 한 구현 변경에서 함께 승격한다. 테스트 코드와 케이스 이름은 바꾸지 않는다.
+Cases move from current Fs to the targets of other Fs, so the 6 affected Fs and the 5 new Fs are promoted together in one implementation change. The test code and the case names do not change.
 
-검증 기준은 다음과 같다. 나누기 전과 뒤에 케이스 이름으로 짝지은 모든 기대의 `input`, `output`, `case`, `runner`가 각각 같다. 케이스의 수가 같고 사라지거나 두 F에 속한 케이스가 없다. 승격한 F 11개의 F 해시는 승격 전 목표의 F 해시와 같다.
+The verification criteria are as follows. For all expectations, paired by case name before and after the split, `input`, `output`, `case` and `runner` are each the same. The number of cases is the same, and no case has disappeared or belongs to two Fs. The F hashes of the 11 promoted Fs are the same as the F hashes of their targets before promotion.
 
-## RFC 21. F의 디렉터리가 없으면 판정하지 않는다
+## RFC 21. If the F directory is missing, give no verdict
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-| F         | 기준이 되는 적용된 F 해시                                                    | 전환 목록에서의 처지 |
-| --------- | ---------------------------------------------------------------------------- | -------------------- |
-| F-CLI-001 | `c1:sha256:af64d735ea2595526f7e6806a99a012f7d0f595e8e5f7d678e936516a214c5bc` | 목표 없음            |
+| F         | Applied F hash that is the baseline                                          | Status in the pending list |
+| --------- | ---------------------------------------------------------------------------- | -------------------------- |
+| F-CLI-001 | `c1:sha256:af64d735ea2595526f7e6806a99a012f7d0f595e8e5f7d678e936516a214c5bc` | No target                  |
 
-### 왜 바꾸나
+### Why change
 
-변이 테스트를 보강하다가 찾았다. `paths.features`가 가리키는 디렉터리가 없으면 도구는 F를 0개 읽은 것으로 보고 `check`, `test`, `hash`를 모두 종료 코드 0으로 끝낸다. 설정에 경로를 잘못 적으면 케이스를 하나도 돌리지 않고 통과로 보인다. 전환 목록과 예외 목록은 파일이 없으면 빈 목록이라고 정해 두었지만, F의 디렉터리가 없을 때는 정하지 않았다.
+This was found while the mutation tests were being strengthened. If the directory that `paths.features` points to does not exist, the tool treats it as having read 0 Fs and ends `check`, `test` and `hash` all with exit code 0. If a path is written wrongly in the configuration, not a single case runs and it looks like a pass. For the pending list and the exception list it was decided that a missing file is an empty list, but it was not decided what happens when the F directory is missing.
 
-### 무엇을 바꾸나
+### What changes
 
-- `paths.features`가 가리키는 디렉터리가 없으면 도구는 판정하지 않고 종료 코드 2로 끝난다. 없는 경로를 알린다. 경로가 파일일 때와 같다. 설정 파일이 없어 기본값(`spec/features`)을 쓸 때도 같다.
-- 디렉터리가 있으면 `*.yaml`이 하나도 없어도 F 0개로 읽는다. 처음 도입하는 저장소가 그렇다.
-- 전환 목록과 예외 목록은 지금처럼 파일이 없으면 빈 목록이다.
+- If the directory that `paths.features` points to does not exist, the tool gives no verdict and ends with exit code 2. It reports the missing path. This is the same as when the path is a file. It is also the same when there is no configuration file and the default (`spec/features`) is used.
+- If the directory exists, it is read as 0 Fs even if there is not a single `*.yaml` in it. A repository that is adopting Cycles for the first time is like that.
+- For the pending list and the exception list, a missing file is an empty list, as now.
 
-- 디렉터리를 가리키는 심볼릭 링크는 디렉터리로 읽는다. 끊긴 링크는 없는 디렉터리와 같다. 읽을 권한이 없는 디렉터리는 지금처럼 읽을 수 없는 입력이라 종료 코드 2다.
+- A symbolic link that points to a directory is read as a directory. A broken link is the same as a missing directory. A directory without read permission is an unreadable input, as now, so the exit code is 2.
 
-F-CLI-001에 이 경우의 기대를 더하고, 설명의 "판정할 수 없음"에 없는 F의 디렉터리를 넣는다. `docs/schema.md`의 `paths.features` 설명과 종료 코드 2의 설명에도 같은 내용을 넣는다. 모델이 보는 규칙(`docs/schema.md` 7장)은 바뀌지 않는다.
+F-CLI-001 gets an expectation for this situation, and the missing F directory is added to "no verdict can be given" in its description. The same content goes into the description of `paths.features` and the description of exit code 2 in `docs/schema.md`. The rules that the model looks at (section 7 of `docs/schema.md`) do not change.
 
-### 고르지 않은 안
+### Options not chosen
 
-- 지금처럼 F 0개로 읽는다. 경로를 잘못 적은 저장소가 통과로 보인다.
-- 없는 디렉터리를 구조의 문제로 알리고 종료 코드 1로 끝낸다. 구조의 문제는 읽은 F와 목록의 내용이 틀린 것이고, 읽을 곳이 없는 것은 판정할 수 없는 것이다. 경로가 파일일 때 이미 2로 끝나므로 그쪽과 맞춘다.
-- 빈 디렉터리도 판정하지 않는다. 처음 도입하는 저장소가 F를 쓰기 전에 설정과 게이트부터 넣을 수 없게 된다.
+- Read it as 0 Fs, as now. A repository with a wrongly written path looks like a pass.
+- Report the missing directory as a structure problem and end with exit code 1. A structure problem means that the content of the Fs and lists that were read is wrong, while having nowhere to read from means that no verdict can be given. When the path is a file the tool already ends with 2, so this is made to match.
+- Give no verdict for an empty directory either. A repository adopting Cycles for the first time could then not put in the configuration and the gate before it writes Fs.
 
-### 검증 기준
+### Verification criteria
 
-전환 목록과 예외 목록이 없는 저장소에서, 설정의 `paths.features`가 없는 디렉터리를 가리킬 때와, 설정 파일 없이 `spec/features`가 없을 때 `check`, `test`, `hash`가 모두 종료 코드 2로 끝나고 표준 출력이 비어 있으며 표준 오류에 그 경로가 나온다. 디렉터리가 있고 `*.yaml`이 없으면 세 명령이 모두 0으로 끝나고 `check`가 F 0개를 읽었다고 알린다. 승격한 F-CLI-001의 F 해시는 목표의 F 해시와 같다.
+In a repository without a pending list and an exception list, when `paths.features` in the configuration points to a directory that does not exist, and when there is no configuration file and `spec/features` does not exist, `check`, `test` and `hash` all end with exit code 2, standard output is empty, and the path appears on standard error. If the directory exists and there is no `*.yaml`, all three commands end with 0 and `check` reports that it read 0 Fs. The F hash of the promoted F-CLI-001 is the same as the F hash of the target.
 
-## RFC 22. `cycles relate`로 F의 연관을 본다
+## RFC 22. See how Fs are related with `cycles relate`
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-F-RELATED-003은 새 F다. 다른 F의 계약은 바꾸지 않는다.
+F-RELATED-003 is a new F. The contracts of other Fs do not change.
 
-### 왜 넣나
+### Why add it
 
-저장소 관리자의 요청이다. `related`는 F 파일에 흩어져 있어서, F 하나가 무엇을 가리키고 무엇에게 가리켜지는지 보려면 파일을 모두 뒤져야 한다. F를 바꿀 때 함께 볼 F를 찾을 때와, F를 종료하거나 지울 때 함께 고쳐야 할 `related`가 몇 개인지 미리 알 때 필요하다.
+The repository maintainer asked for it. `related` is scattered over the F files, so to see what one F references and what references it, one has to search through all the files. This is needed to find the Fs to look at together when changing an F, and to know in advance, when retiring or deleting an F, how many `related` have to be fixed along with it.
 
-### 무엇을 넣나
+### What is added
 
-- 명령 `cycles relate <F-ID>`를 둔다. 식별자 하나를 받는다.
-- 그 F 자신, 그 F가 `related`에 적은 F, 그 F를 `related`에 적은 F를 상태와 함께 찍는다.
-- F 파일의 F만 본다. 전환 목록의 목표가 적은 `related`는 보지 않는다. 승격하기 전의 참조를 보지 않는 S11과 같다.
-- 한 단계만 보여 준다. 가리킨 F가 다시 가리키는 F를 따라가지 않는다. 그래서 `related`에 순환이 있어도 결과가 끝난다.
-- 자리만 잡은 F와 종료 대기인 F도 고를 수 있다. 자리만 잡은 F는 `related`를 적지 않으므로 가리키는 F가 없고, 가리켜지는 F는 있을 수 있다. 종료 대기인 F는 종료 정리 전까지 계약과 `related`를 그대로 가진다.
-- 구조에 문제가 있으면 `test`, `hash`처럼 연관을 찍지 않고 `cycles check`와 같은 형식으로 문제를 알리고 종료 코드 1로 끝난다. 이 판정은 식별자를 고르기 전에 한다.
-- 구조에 문제가 없는데 F 파일에 없는 식별자를 주거나, 식별자를 주지 않거나 둘 이상 주면 판정하지 않고 종료 코드 2로 끝난다.
-- `--format json`을 주면 문서 하나로 낸다.
+- There is a command `cycles relate <F-ID>`. It takes one ID.
+- It prints the F itself, the Fs that this F states in `related`, and the Fs that state this F in `related`, together with their states.
+- It looks only at the Fs in the F files. It does not look at the `related` stated by targets on the pending list. This is the same as S11, which does not look at references before promotion.
+- It shows only one step. It does not follow the Fs that a referenced F references in turn. That is why the result comes to an end even if there is a cycle in `related`.
+- An F that is only a placeholder and an F that is awaiting retirement can be selected too. An F that is only a placeholder has no `related` written on it, so there is no F that it references, but there may be Fs that reference it. An F that is awaiting retirement keeps its contract and its `related` as they are until the retirement cleanup.
+- If there are structure problems, it does not print relations. Like `test` and `hash`, it reports the problems in the same format as `cycles check` and ends with exit code 1. This judgement is made before the ID is selected.
+- If there are no structure problems but an ID that is not in the F files is given, or no ID or two or more IDs are given, it gives no verdict and ends with exit code 2.
+- With `--format json`, it outputs a single document.
 
-도구는 읽기만 한다. 연관이 맞는지 판단하거나 파일을 고치지 않는다.
+The tool only reads. It does not judge whether a relation is right, and it does not edit files.
 
-### 고르지 않은 안
+### Options not chosen
 
-- 가리키는 쪽만 보여 준다. 종료할 때 함께 고칠 `related`는 가리켜지는 쪽이라 그 목적에 쓸 수 없다.
-- 가리킨 F를 끝까지 따라가 보여 준다. 연관은 한쪽 방향의 힌트일 뿐이고, 건너서 따라가면 결과가 커지기만 한다.
+- Show only the direction in which the F references others. The `related` to fix along with a retirement are on the side that references the F, so this could not be used for that purpose.
+- Follow the referenced Fs all the way and show them. A relation is only a one-way hint, and following it across several steps only makes the result larger.
 
-### 검증 기준
+### Verification criteria
 
-A가 B를 적고, C가 A를 적고, B가 D를 적은 저장소에서 `cycles relate A`가 A, 가리키는 B, 가리켜지는 C를 찍고 D는 찍지 않는다. 자리만 잡은 F와 종료 대기인 F도 상태와 함께 고를 수 있다. 전환 목록의 목표가 적은 `related`는 결과에 들지 않는다. 구조에 문제가 있으면 종료 코드 1이고, 그다음으로 없는 식별자는 종료 코드 2다. JSON에는 식별자와 상태, 가리키는 F의 목록, 가리켜지는 F의 목록이 있고, 연관이 없으면 두 목록이 빈 목록이다.
+In a repository where A states B, C states A and B states D, `cycles relate A` prints A, B, which A references, and C, which references A, and does not print D. An F that is only a placeholder and an F that is awaiting retirement can also be selected, with their states. The `related` stated by targets on the pending list are not in the result. If there are structure problems, the exit code is 1, and after that, an ID that does not exist gives exit code 2. The JSON has the ID and the state, the list of the Fs it references and the list of the Fs that reference it, and if there are no relations, both lists are empty.
 
-## RFC 23. 명령에 공통인 구조 검사를 F 하나에 모은다
+## RFC 23. Put the structure check that commands have in common into one F
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-F-CLI-002는 새 F다. F-RELATED-003은 RFC 22로 승인됐고 아직 적용되지 않았다. 적용된 계약이 없으므로 기준 해시가 없고, 목표의 F 해시는 `c1:sha256:ae372947f9a55485ca41c00c017c769b8a78c5dd480c03de36adde42fc704e38`이다.
+F-CLI-002 is a new F. F-RELATED-003 was approved with RFC 22 and is not applied yet. It has no applied contract, so there is no baseline hash, and the F hash of the target is `c1:sha256:ae372947f9a55485ca41c00c017c769b8a78c5dd480c03de36adde42fc704e38`.
 
-### 왜 바꾸나
+### Why change
 
-저장소 관리자의 요청이다. F-RELATED-003의 케이스가 7개로 커졌다. 그 가운데 "구조에 문제가 있으면 식별자를 고르기 전에 문제를 알리고 종료 코드 1로 끝난다"는 `cycles test`와 `cycles hash`도 똑같이 하는 동작이다. 명령마다 F에 따로 적으면 명령이 늘 때마다 같은 케이스가 F마다 붙는다. 지금은 `test`와 `hash`의 이 동작을 보는 케이스가 어느 F에도 없다.
+The repository maintainer asked for it. F-RELATED-003 has grown to 7 cases. One of them, "if there are structure problems, it reports the problems before the ID is selected and ends with exit code 1", is behavior that `cycles test` and `cycles hash` have in exactly the same way. If it is written separately in an F for each command, the same case is attached to another F every time a command is added. At present there is no case in any F that looks at this behavior of `test` and `hash`.
 
-### 무엇을 바꾸나
+### What changes
 
-- 새 F-CLI-002에 이 동작을 적는다. `cycles test`, `cycles hash`, `cycles relate`를 한 케이스에서 본다. 명령을 더하면 그 기대의 입력에 명령을 더한다.
-- F-RELATED-003의 목표에서 `relate_reports_structure_problems`를 뺀다. relate가 무엇을 보여 주는지와 relate의 인자 검사를 남긴다.
-- 없는 식별자를 주면 종료 코드 2라는 기대는 F-RELATED-003에 남긴다. `test`와 `hash`도 그 기대를 자기 F(F-RUN-002, F-HASH-002)에 가진다. 식별자를 하나만 받는다는 것은 relate만의 규칙이다.
-- F-CLI-002는 `relate`가 구현될 때 F-RELATED-003과 함께 승격한다. 그 전까지 승인됨·적용 없음이다.
+- The new F-CLI-002 states this behavior. One case looks at `cycles test`, `cycles hash` and `cycles relate`. When a command is added, the command is added to the input of that expectation.
+- `relate_reports_structure_problems` is removed from the target of F-RELATED-003. What relate shows and the check of the arguments of relate stay.
+- The expectation that the exit code is 2 when an ID that does not exist is given stays in F-RELATED-003. `test` and `hash` also have that expectation in their own Fs (F-RUN-002, F-HASH-002). That only one ID is accepted is a rule of relate alone.
+- F-CLI-002 is promoted together with F-RELATED-003 when `relate` is implemented. Until then it is approved, not applied.
 
-### 고르지 않은 안
+### Options not chosen
 
-- 그대로 둔다. 명령마다 같은 케이스가 붙는다.
-- 없는 식별자의 기대까지 공통 F로 모은다. 이미 적용된 F-RUN-002와 F-HASH-002의 계약을 바꾸게 되어, 그 F들이 갭이 된다. 이번 일의 범위를 넘는다.
+- Leave it as it is. The same case is attached for every command.
+- Move the expectation for an ID that does not exist into the common F as well. That would change the contracts of F-RUN-002 and F-HASH-002, which are already applied, and open a gap for those Fs. It goes beyond the scope of this work.
 
-### 검증 기준
+### Verification criteria
 
-F-RELATED-003의 목표는 계약 필드(설명, 기대, 범위)가 케이스 하나가 빠진 것 말고는 RFC 22의 목표와 같고, `rfc`에 23이 더해진다. F-CLI-002의 케이스는 같은 식별자의 F가 두 파일에 있는 저장소에서 `test`, `hash`, `relate`가 있는 식별자와 없는 식별자, `--format json` 모두에서 종료 코드 1로 끝나고 `check`와 같은 형식으로 문제를 알리는지 본다.
+In the target of F-RELATED-003, the contract fields (description, expectations, scope) are the same as in the target of RFC 22 except that one case is gone, and 23 is added to `rfc`. The case of F-CLI-002 looks at a repository in which Fs with the same ID are in two files, and checks that `test`, `hash` and `relate` end with exit code 1 and report the problems in the same format as `check` in all of these situations: an ID that exists, an ID that does not exist, and `--format json`.
 
-## RFC 24. F 파일의 `pending: true`를 전환 표시라고 부른다
+## RFC 24. Call `pending: true` in F files the pending marker
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-| F             | 기준이 되는 적용된 F 해시                                                    | 전환 목록에서의 처지 |
-| ------------- | ---------------------------------------------------------------------------- | -------------------- |
-| F-HASH-002    | `c1:sha256:c9aeca3b17b55be2b729d3473f354d0fe9b9f6b097a47157f46fe4d5426faa9a` | 목표 없음            |
-| F-MODEL-001   | `c1:sha256:cd32d043d4d553a1ad5a37236ac7f046a2c10cef21d6db7342da0ad7991ba4f8` | 목표 없음            |
-| F-MODEL-002   | `c1:sha256:2eac0f67d4aa6f0242ab1504b307e3004ab078fc2442f61ea156c52a8004c3ed` | 목표 없음            |
-| F-PENDING-002 | `c1:sha256:3b40dd27f0ecf16fece388e9c9296bd753e83318c5f96bb9f65a74345a816b57` | 목표 없음            |
-| F-PENDING-003 | `c1:sha256:ad55f99298558a3ddaa27ad1e0fe09f38cdc919072a4a768a29136d0885b448b` | 목표 없음            |
-| F-RELATED-002 | `c1:sha256:97647caf3ea7ab5ae233f1bb547914ef7aae7ad4b5304de57ca84890124b026c` | 목표 없음            |
-| F-RELATED-003 | `c1:sha256:d5868b8dee09520c64443e1bb35f236f22d3a4ac83eb595c730bd8af24ac8778` | 목표 없음            |
-| F-RUN-002     | `c1:sha256:16f7337f834eea8d483d14116893dcf29aa6fde6ccc1a5332ddbf6665a73abf4` | 목표 없음            |
+| F             | Applied F hash that is the baseline                                          | Status in the pending list |
+| ------------- | ---------------------------------------------------------------------------- | -------------------------- |
+| F-HASH-002    | `c1:sha256:c9aeca3b17b55be2b729d3473f354d0fe9b9f6b097a47157f46fe4d5426faa9a` | No target                  |
+| F-MODEL-001   | `c1:sha256:cd32d043d4d553a1ad5a37236ac7f046a2c10cef21d6db7342da0ad7991ba4f8` | No target                  |
+| F-MODEL-002   | `c1:sha256:2eac0f67d4aa6f0242ab1504b307e3004ab078fc2442f61ea156c52a8004c3ed` | No target                  |
+| F-PENDING-002 | `c1:sha256:3b40dd27f0ecf16fece388e9c9296bd753e83318c5f96bb9f65a74345a816b57` | No target                  |
+| F-PENDING-003 | `c1:sha256:ad55f99298558a3ddaa27ad1e0fe09f38cdc919072a4a768a29136d0885b448b` | No target                  |
+| F-RELATED-002 | `c1:sha256:97647caf3ea7ab5ae233f1bb547914ef7aae7ad4b5304de57ca84890124b026c` | No target                  |
+| F-RELATED-003 | `c1:sha256:d5868b8dee09520c64443e1bb35f236f22d3a4ac83eb595c730bd8af24ac8778` | No target                  |
+| F-RUN-002     | `c1:sha256:16f7337f834eea8d483d14116893dcf29aa6fde6ccc1a5332ddbf6665a73abf4` | No target                  |
 
-도구의 동작은 바꾸지 않는다. 계약 필드의 단어만 바꾼다.
+The behavior of the tool does not change. Only words in the contract fields change.
 
-### 왜 바꾸나
+### Why change
 
-저장소 관리자의 요청이다. F 파일에 적는 `pending: true`를 지금은 "자리"라고 부른다. "자리만 잡은 F", "자리를 표시한다"처럼 쓰면 무엇을 가리키는지 처음 읽는 사람이 알기 어렵고, "명령의 `{cases}` 자리"처럼 보통 뜻으로 쓰는 "자리"와도 섞인다. 이 표시가 하는 일은 그 식별자가 전환 목록에 올라 있다는 것을 F 파일에서 알리는 것이므로, 그 일을 이름에 담는다.
+The repository maintainer asked for it. Until now, the `pending: true` written in F files has been called "자리" ("placeholder"). In uses such as "자리만 잡은 F" ("an F that is only a placeholder") and "자리를 표시한다" ("marks the placeholder"), it is hard for a first-time reader to tell what it refers to, and it also gets mixed up with "자리" ("place") used in its ordinary sense, as in "명령의 `{cases}` 자리" ("the place of `{cases}` in the command"). What this marker does is tell in the F file that the ID is on the pending list, so the name is made to say that.
 
-### 무엇을 바꾸나
+### What changes
 
-- F 파일의 `pending: true`를 **전환 표시**라고 부른다. 파일 형식과 키 이름(`pending`)은 그대로다.
-- "자리만 잡은 F"는 "전환 표시만 있는 F", "F 파일의 자리"는 "F 파일의 전환 표시", "자리를 더한다·남긴다·지운다"는 "전환 표시를 더한다·남긴다·지운다"로 적는다.
-- 위 표의 F 8개는 계약 필드(설명, 기대)에 이 말이 있어 목표를 올린다. F-PENDING-003은 제목도 바꾼다. 다른 필드와 케이스 이름은 그대로다.
-- "명령의 `{cases}` 자리"처럼 보통 뜻으로 쓴 "자리"는 바꾸지 않는다. F-RUN-001과 F-RUN-002의 그런 문구가 그렇다.
-- 승인된 RFC의 본문은 고치지 않는다. 이 RFC보다 앞선 RFC에 남은 "자리"는 그 시점의 말이다.
-- 구현 변경에서 프로토콜 문서, 스키마 문서, 모델 검사 문서와 코드의 주석, 단위 테스트 이름의 같은 말을 함께 바꾼다. 가이드 사이트도 같다.
+- The `pending: true` in F files is called **"전환 표시"** ("pending marker"). The file format and the key name (`pending`) stay as they are.
+- "자리만 잡은 F" ("an F that is only a placeholder") is written as "전환 표시만 있는 F" ("an F that has only the pending marker"), "F 파일의 자리" ("the placeholder in the F file") as "F 파일의 전환 표시" ("the pending marker in the F file"), and "자리를 더한다·남긴다·지운다" ("adds, leaves, deletes the placeholder") as "전환 표시를 더한다·남긴다·지운다" ("adds, leaves, deletes the pending marker").
+- The 8 Fs in the table above have this word in their contract fields (description, expectations), so targets are put on the pending list for them. For F-PENDING-003 the title changes too. The other fields and the case names stay as they are.
+- "자리" ("place") used in its ordinary sense, as in "명령의 `{cases}` 자리" ("the place of `{cases}` in the command"), does not change. This applies to such wording in F-RUN-001 and F-RUN-002.
+- The text of approved RFCs is not edited. "자리" ("placeholder") left in the RFCs before this one is the wording of that time.
+- The implementation change also changes the same word in the protocol document, the schema document, the model checking document, the code comments and the names of unit tests. The same goes for the guide site.
 
-### 고르지 않은 안
+### Options not chosen
 
-- 키 이름을 바꾼다(`pending`을 다른 이름으로). 모든 저장소의 F 파일과 도구가 바뀌어야 하는데, 읽기 어려운 것은 키가 아니라 그것을 부르는 한국어 단어다.
-- 가이드 사이트에서만 다른 말을 쓴다. 문서와 F의 말과 달라져 사이트에서 저장소로 넘어온 사람이 같은 것을 두 이름으로 만난다.
-- "예약", "보류 표시"처럼 다른 말을 쓴다. 이 표시는 무엇을 미루거나 붙잡는 것이 아니라 전환 목록에 올라 있음을 알리는 것이고, "전환 목록", "전환 중"과 같은 계열의 말이 되는 쪽을 골랐다.
+- Change the key name (`pending` to another name). The F files of every repository and the tool would have to change, while what is hard to read is not the key but the Korean word that it is called by.
+- Use a different word only on the guide site. It would differ from the word in the documents and the Fs, and people who come from the site to the repository would meet the same thing under two names.
+- Use another word such as "예약" ("reservation") or "보류 표시" ("on-hold marker"). This marker does not postpone or hold back anything. It tells that the ID is on the pending list, and the choice went to the word that belongs to the same family as "전환 목록" ("pending list") and "전환 중" ("pending").
 
-### 검증 기준
+### Verification criteria
 
-목표 8개는 적용된 F와 비교해 바뀐 것이 이 RFC가 말한 단어뿐이다. 계약 필드의 다른 글자, 기대의 수와 순서, 케이스 이름, 실행기, 범위가 같다. 승격한 F의 F 해시는 승격 전 목표의 F 해시와 같다. 승격 뒤 `docs/protocol.md`, `docs/schema.md`, `docs/verification.md`와 `src`에서 이 뜻의 "자리"가 남지 않는다(앞선 RFC의 본문은 뺀다).
+Compared with the applied Fs, the only things that changed in the 8 targets are the words that this RFC names. The other characters of the contract fields, the number and order of the expectations, the case names, the runners and the scope are the same. The F hash of a promoted F is the same as the F hash of the target before promotion. After the promotion, no "자리" ("placeholder") in this sense remains in `docs/protocol.md`, `docs/schema.md`, `docs/verification.md` and `src` (the text of earlier RFCs is left out).
 
-## RFC 25. 계약 필드의 번역체와 낯선 말을 고친다
+## RFC 25. Fix translated-sounding and unfamiliar wording in contract fields
 
-### 영향받는 F와 기준
+### Affected Fs and baselines
 
-| F             | 기준이 되는 적용된 F 해시                                                    | 전환 목록 항목 |
-| ------------- | ---------------------------------------------------------------------------- | -------------- |
-| F-FEATURE-003 | `c1:sha256:ac9b4430f585dd05581409db534c7dfc1a732e1bc30bcec8eed446a8d7a2cad3` | 목표 없음      |
-| F-FEATURE-004 | `c1:sha256:466c96fb6999d9475047ea6a77a736eed149ec29fe984c09e5ac535722876264` | 목표 없음      |
-| F-MODEL-001   | `c1:sha256:9f72a15b4ca089d10627d4e6f3460f52fbb13a229f102452fd599b094554f6ff` | 목표 없음      |
-| F-MODEL-003   | `c1:sha256:7be067922a14e206eaa8c4c517b29201b6d370cf1549359f8a76427058477667` | 목표 없음      |
-| F-PENDING-001 | `c1:sha256:aa34c6523512e5c7c3435c269e8397b59d7531940a6d231b5e2495dc026aab1e` | 목표 없음      |
-| F-RELATED-002 | `c1:sha256:0c2a800fbdda99633509dede4b98c8637587f3c71d8778524ba2734e96bf91b7` | 목표 없음      |
-| F-RELATED-003 | `c1:sha256:1e131b2d4e9a6996631356f37a854f2029dfe0879842a6262509cd0a91834550` | 목표 없음      |
-| F-RUN-001     | `c1:sha256:4a480cb19200b2e468d60d1f038d96c0f972ba4072332fd61558b71c8137e0fc` | 목표 없음      |
+| F             | Applied F hash that is the baseline                                          | Pending list entry |
+| ------------- | ---------------------------------------------------------------------------- | ------------------ |
+| F-FEATURE-003 | `c1:sha256:ac9b4430f585dd05581409db534c7dfc1a732e1bc30bcec8eed446a8d7a2cad3` | No target          |
+| F-FEATURE-004 | `c1:sha256:466c96fb6999d9475047ea6a77a736eed149ec29fe984c09e5ac535722876264` | No target          |
+| F-MODEL-001   | `c1:sha256:9f72a15b4ca089d10627d4e6f3460f52fbb13a229f102452fd599b094554f6ff` | No target          |
+| F-MODEL-003   | `c1:sha256:7be067922a14e206eaa8c4c517b29201b6d370cf1549359f8a76427058477667` | No target          |
+| F-PENDING-001 | `c1:sha256:aa34c6523512e5c7c3435c269e8397b59d7531940a6d231b5e2495dc026aab1e` | No target          |
+| F-RELATED-002 | `c1:sha256:0c2a800fbdda99633509dede4b98c8637587f3c71d8778524ba2734e96bf91b7` | No target          |
+| F-RELATED-003 | `c1:sha256:1e131b2d4e9a6996631356f37a854f2029dfe0879842a6262509cd0a91834550` | No target          |
+| F-RUN-001     | `c1:sha256:4a480cb19200b2e468d60d1f038d96c0f972ba4072332fd61558b71c8137e0fc` | No target          |
 
-도구의 동작은 바꾸지 않는다. 계약 필드의 문구만 바꾼다. F-RELATED-002와 F-MODEL-003은 제목도 바꾼다.
+The behavior of the tool does not change. Only the wording of the contract fields changes. For F-RELATED-002 and F-MODEL-003 the title changes too.
 
-### 왜 바꾸나
+### Why change
 
-이 문서들을 다른 저장소로 옮기면서 문구를 검토했다. 영어 문장 구조를 그대로 옮긴 표현(무생물이 주어인 "적은", 수동태 "가리켜지는", "~한다고 하자")과, 흔한 말을 피하려다 만든 낯선 말("잇는 글자", "닿다", "빠져나갈 길")이 여러 문서에 나왔다. 문서, 주석, 출력 문구는 구현 변경에서 고쳤다. 같은 말이 계약 필드에도 있어서, 그대로 두면 문서와 F가 같은 것을 다른 말로 부른다.
+The wording was reviewed while these documents were being moved to another repository. Two kinds of wording appeared in several documents. One is expressions that carry over the sentence structure of English: "적은" ("that wrote") with an inanimate subject, the passive "가리켜지는" ("that is pointed to"), and "~한다고 하자" ("suppose that"). The other is unfamiliar words made up in an attempt to avoid common ones: "잇는 글자" ("joining character"), "닿다" ("touch") and "빠져나갈 길" ("a way to get out"). The documents, the comments and the output wording were fixed in an implementation change. The same words are in contract fields too, and if they were left there, the documents and the Fs would call the same thing by different words.
 
-### 무엇을 바꾸나
+### What changes
 
-- 무생물이 주어인 "적은"을 "~에 적힌"으로 적는다. "목표가 적은 케이스"는 "목표에 적힌 케이스", "F가 적은 케이스"는 "F에 적힌 케이스"다. F가 `related`로 다른 F를 적는 것은 "`related`로 가리키는"으로 적는다.
-- 수동태 "가리켜지는 쪽", "가리켜지는 F의 목록"은 "A를 가리키는 쪽", "이 F를 가리키는 F의 목록"으로 적는다. `cycles relate`의 글 출력은 이미 "이 F가 가리키는 F", "이 F를 가리키는 F"로 찍는다.
-- 실행기의 `join`을 가리키는 "잇는 글자"는 "구분자"로 적는다.
-- 모델 검사의 "닿다"는 "도달하다"로, "빠져나갈 길"은 "탈출 경로"로 적는다. `scripts/escape.ts`의 출력과 `docs/verification.md`도 같은 말을 쓴다.
-- F-MODEL-001의 설명은 "~한다고 하자"로 시작하는 가정문을 "다음 두 규칙을 지키면 …"으로 고친다. 규칙과 성질의 내용은 그대로다.
-- 다른 필드와 케이스 이름, 실행기, 범위는 그대로다.
-- 승인된 RFC의 본문은 고치지 않는다. 이 RFC보다 앞선 RFC에 남은 말은 그 시점의 말이다.
+- "적은" ("that wrote") with an inanimate subject is written as "~에 적힌" ("written in"). "목표가 적은 케이스" ("cases that the target wrote") becomes "목표에 적힌 케이스" ("cases written in the target"), and "F가 적은 케이스" ("cases that the F wrote") becomes "F에 적힌 케이스" ("cases written in the F"). For an F that states another F through `related`, the wording is "`related`로 가리키는" ("that it references through `related`").
+- The passives "가리켜지는 쪽" ("the side that is pointed to") and "가리켜지는 F의 목록" ("the list of Fs that are pointed to") are written as "A를 가리키는 쪽" ("the side that references A") and "이 F를 가리키는 F의 목록" ("the list of Fs that reference this F"). The text output of `cycles relate` already prints "이 F가 가리키는 F" ("Fs this F references") and "이 F를 가리키는 F" ("Fs that reference this F").
+- "잇는 글자" ("joining character"), which refers to the `join` of a runner, is written as "구분자" ("separator").
+- In model checking, "닿다" ("touch") is written as "도달하다" ("reach"), and "빠져나갈 길" ("a way to get out") as "탈출 경로" ("escape path"). The output of `scripts/escape.ts` and `docs/verification.md` use the same words.
+- In the description of F-MODEL-001, the supposition that starts with "~한다고 하자" ("suppose that") is changed to "다음 두 규칙을 지키면 …" ("if the following two rules are kept, …"). The content of the rules and the properties stays as it is.
+- The other fields, the case names, the runners and the scope stay as they are.
+- The text of approved RFCs is not edited. The words left in the RFCs before this one are the wording of that time.
 
-### 검토한 대안
+### Alternatives considered
 
-- 계약 필드는 그대로 두고 문서만 고친다. 문서와 F가 같은 것을 두 말로 부르게 된다. RFC 24가 "자리"를 "전환 표시"로 바꾼 것과 같은 이유로 고르지 않았다.
-- F마다 RFC를 나눈다. 바꾸는 이유와 검증 기준이 같아서 하나로 묶었다.
+- Leave the contract fields as they are and fix only the documents. The documents and the Fs would then call the same thing by two words. This was not chosen for the same reason for which RFC 24 changed "자리" ("placeholder") to "전환 표시" ("pending marker").
+- Split this into one RFC per F. The reason for the change and the verification criteria are the same, so it was combined into one.
 
-### 검증 기준
+### Verification criteria
 
-목표 8개는 적용된 F와 비교해 바뀐 것이 이 RFC가 말한 문구와 `rfc`, 제목뿐이다. 기대의 수와 순서, 케이스 이름, 실행기, 범위가 같다. 승격한 F의 F 해시는 승격 전 목표의 F 해시와 같다. 승격 뒤 `spec/features`에 "잇는 글자", "가리켜지는", "닿을", "빠져나갈 길"이 남지 않는다.
+Compared with the applied Fs, the only things that changed in the 8 targets are the wording that this RFC names, `rfc` and the titles. The number and order of the expectations, the case names, the runners and the scope are the same. The F hash of a promoted F is the same as the F hash of the target before promotion. After the promotion, "잇는 글자" ("joining character"), "가리켜지는" ("that is pointed to"), "닿을" ("that will touch") and "빠져나갈 길" ("a way to get out") do not remain in `spec/features`.

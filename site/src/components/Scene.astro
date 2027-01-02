@@ -1,0 +1,11 @@
+---
+import type { Sketch } from '../diagrams/sketch';
+
+interface Props {
+  sketch: Sketch;
+  alt: string;
+}
+const { sketch, alt } = Astro.props;
+---
+
+<svg class="sketch scene" viewBox={`0 0 ${sketch.width} ${sketch.height}`} role="img" aria-label={alt} set:html={sketch.body} />

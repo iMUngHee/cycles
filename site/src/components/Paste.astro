@@ -1,0 +1,24 @@
+---
+import Frame from './Frame.astro';
+
+interface Props {
+  title: string;
+  text: string;
+  copy: string;
+  copied: string;
+}
+const { title, text, copy, copied } = Astro.props;
+---
+
+<section class="paste">
+  <div class="paste-head">
+    <h3>{title}</h3>
+    <button type="button" class="copy" data-copied={copied} hidden>
+      <span aria-live="polite">{copy}</span>
+    </button>
+  </div>
+  <div class="framed">
+    <Frame tone="navy" shape="wide" />
+    <pre tabindex="0">{text}</pre>
+  </div>
+</section>

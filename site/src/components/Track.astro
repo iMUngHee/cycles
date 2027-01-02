@@ -1,0 +1,30 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  labels: string[];
+  icons: ImageMetadata[];
+  targets: string[];
+  current: number;
+  name: string;
+}
+const { labels, icons, targets, current, name } = Astro.props;
+---
+
+<nav class="track" aria-label={name}>
+  <ol>
+    {
+      labels.map((label, i) => (
+        <li class:list={{ done: i < current, now: i === current }}>
+          <a href={`#${targets[i]}`} aria-current={i === current ? 'step' : undefined}>
+            <span class="dot">
+              <Image src={icons[i]!} alt="" height={80} quality={90} />
+            </span>
+            <span class="track-label">{label}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ol>
+</nav>

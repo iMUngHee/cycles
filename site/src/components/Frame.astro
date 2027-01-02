@@ -1,0 +1,15 @@
+---
+import { Sketch, type Tone } from '../diagrams/sketch';
+
+interface Props {
+  tone?: Tone;
+  seed?: number;
+  /** Rough proportions of the box, so that the corners are not stretched. */
+  shape?: 'wide' | 'card';
+}
+const { tone = 'navy', seed = 11, shape = 'card' } = Astro.props;
+const [width, height] = shape === 'wide' ? [720, 220] : [230, 115];
+const frame = new Sketch(width, height, seed).box(2, 2, width - 4, height - 4, { tone, radius: 9 });
+---
+
+<svg class="sketch frame" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" set:html={frame.body} />

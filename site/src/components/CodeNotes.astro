@@ -1,0 +1,32 @@
+---
+interface Props {
+  title: string;
+  rows: string[][];
+}
+const { title, rows } = Astro.props;
+
+/** Splits one YAML line into indent, key and value, enough to colour it. */
+function parts(line: string) {
+  const [, indent = '', key = '', value = ''] = line.match(/^(\s*(?:- )?)([\w]+:)?(.*)$/) ?? [];
+  return { indent, key, value };
+}
+---
+
+<div class="code-notes">
+  <p class="code-title"><code>{title}</code></p>
+  <dl>
+    {
+      rows.map(([line = '', note]) => {
+        const { indent, key, value } = parts(line);
+        return (
+          <div class="code-row">
+            <dt style={`--indent:${indent.length}ch`}>
+              <code><span class="tok-indent">{indent}</span><span class="tok-key">{key}</span><span>{value.split(/(?<=_)/).map((part) => <>{part}{part.endsWith('_') && <wbr />}</>)}</span></code>
+            </dt>
+            <dd class:list={{ blank: !note }}>{note && <span>{note}</span>}</dd>
+          </div>
+        );
+      })
+    }
+  </dl>
+</div>

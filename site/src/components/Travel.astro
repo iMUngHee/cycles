@@ -1,0 +1,42 @@
+---
+import type { Guide } from '../content/en';
+
+interface Props {
+  travel: Guide['chapters']['promote']['travel'];
+}
+const { travel } = Astro.props;
+const [whenHead, fHead, pendingHead, testsHead] = travel.head;
+---
+
+<table class="table travel" role="table">
+  <thead role="rowgroup">
+    <tr role="row">
+      <th role="columnheader" scope="col">{whenHead}</th>
+      <th role="columnheader" scope="col">{fHead}</th>
+      <th role="columnheader" scope="col">{pendingHead}</th>
+      <th role="columnheader" scope="col">{testsHead}</th>
+    </tr>
+  </thead>
+  <tbody role="rowgroup">
+    {
+      travel.rows.map((row) => (
+        <tr role="row">
+          <th role="rowheader" scope="row">
+            {row.when}
+            <span class="state">{row.state}</span>
+          </th>
+          <td role="cell" data-label={fHead}>
+            <span class="slip-row">
+              {row.f && <span class="slip">{row.f}</span>}
+              {row.mark && <span class="slip mark">{row.f ? travel.mark : `${travel.markOnly}, ${travel.mark}`}</span>}
+            </span>
+          </td>
+          <td role="cell" data-label={pendingHead}>
+            {row.target ? <span class="slip-row"><span class="slip target">{row.target}</span></span> : <span class="empty">{travel.empty}</span>}
+          </td>
+          <td role="cell" data-label={testsHead} class="tests"><span>{row.tests}</span></td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

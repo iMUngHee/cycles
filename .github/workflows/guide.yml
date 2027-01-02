@@ -1,0 +1,75 @@
+name: guide
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/**', 'spec/**', 'README.md', '.github/workflows/guide.yml']
+  pull_request:
+    paths: ['site/**', 'docs/**', 'spec/**', 'README.md', '.github/workflows/guide.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The newest commit wins, so an older build cannot replace a newer one.
+concurrency:
+  group: guide-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: guide
+          path: site/dist
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+      - name: Remove the previous build
+        run: git rm -rq --ignore-unmatch .
+      - uses: actions/download-artifact@v8
+        with:
+          name: guide
+      - name: Commit the new build
+        run: |
+          touch .nojekyll
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Publish the guide from ${GITHUB_SHA::7}"
+          git push origin gh-pages
+      # A push made with the workflow's own token does not start a Pages build.
+      - name: Ask Pages to build
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}

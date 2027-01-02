@@ -1,0 +1,57 @@
+---
+import type { Guide } from '../content/en';
+import { face } from '../diagrams/face';
+import { repoUrl } from '../lib/docs';
+import '../styles/global.css';
+
+interface Props {
+  t: Guide;
+}
+const { t } = Astro.props;
+const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const paths = { en: base, ko: `${base}ko/` };
+const absolute = (path: string) => new URL(path, Astro.site).href;
+const here = t.lang === 'ko' ? paths.ko : paths.en;
+const other = t.lang === 'ko' ? { lang: 'en', href: paths.en } : { lang: 'ko', href: paths.ko };
+---
+
+<!doctype html>
+<html lang={t.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <link rel="canonical" href={absolute(here)} />
+    <link rel="alternate" hreflang="en" href={absolute(paths.en)} />
+    <link rel="alternate" hreflang="ko" href={absolute(paths.ko)} />
+    <link rel="alternate" hreflang="x-default" href={absolute(paths.en)} />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:url" content={absolute(here)} />
+    <meta property="og:locale" content={t.lang === 'ko' ? 'ko_KR' : 'en_US'} />
+    <meta property="og:image" content={absolute(`${base}og-${t.lang}.png`)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={t.cover.heroAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#guide">{t.ui.skip}</a>
+    <div class="bar">
+      <a class="brand" href="#top">
+        <svg viewBox="0 0 50 24" width="50" height="24" aria-hidden="true" set:html={face(12, 12, 11.5, 'person', [0.2, 0.02, 4]) + face(38, 12, 11.5, 'agent', [-0.2, 0.02, -4])} />
+        {t.ui.brand}
+      </a>
+      <nav>
+        <a class="to-contents" href="#contents">{t.ui.contents}</a>
+        <a href={other.href} lang={other.lang} hreflang={other.lang}>{t.ui.otherLang}</a>
+        <a href={repoUrl}>GitHub</a>
+      </nav>
+    </div>
+    <slot />
+  </body>
+</html>

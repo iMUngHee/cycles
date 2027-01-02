@@ -1,0 +1,39 @@
+---
+import { docUrl } from '../lib/docs';
+
+interface Props {
+  id: string;
+  label: string;
+  title: string;
+  lead: string;
+  rule: string;
+  ruleLabel: string;
+  docs: string[][];
+  docsLabel: string;
+}
+const { id, label, title, lead, rule, ruleLabel, docs, docsLabel } = Astro.props;
+---
+
+<section class="chapter" id={id} aria-labelledby={`${id}-title`}>
+  <div class:list={{ 'with-art': Astro.slots.has('art') }}>
+    <div>
+      <p class="label">{label}</p>
+      <div class="chapter-head">
+        <slot name="icon" />
+        <h2 id={`${id}-title`}>{title}</h2>
+      </div>
+      <slot name="track" />
+      <p class="lead" set:html={lead} />
+    </div>
+    <slot name="art" />
+  </div>
+  <slot />
+  <aside class="rule">
+    <p class="label">{ruleLabel}</p>
+    <p class="rule-text">{rule}</p>
+  </aside>
+  <p class="docs">
+    <b>{docsLabel}</b>
+    {docs.map(([text, file, heading]) => <a href={docUrl(file!, heading)}>{text}</a>)}
+  </p>
+</section>

@@ -1,0 +1,434 @@
+---
+import { getImage, Image } from 'astro:assets';
+import type { Guide } from '../content/en';
+import { face } from '../diagrams/face';
+import * as figures from '../diagrams/figures';
+import * as scenes from '../diagrams/scenes';
+import { docUrl, koreanOriginalUrl, repoUrl } from '../lib/docs';
+import { modelFacts } from '../lib/facts';
+import step1 from '../assets/art/step-1-propose.png';
+import step2 from '../assets/art/step-2-approve.png';
+import step3 from '../assets/art/step-3-build.png';
+import step4 from '../assets/art/step-4-verify.png';
+import shelfArt from '../assets/art/shelf.png';
+import step5 from '../assets/art/step-5-promote.png';
+import toolArt from '../assets/art/tool.png';
+import Chapter from './Chapter.astro';
+import CodeNotes from './CodeNotes.astro';
+import Figure from './Figure.astro';
+import Frame from './Frame.astro';
+import Panels from './Panels.astro';
+import Paste from './Paste.astro';
+import Scene from './Scene.astro';
+import Table from './Table.astro';
+import Track from './Track.astro';
+import Travel from './Travel.astro';
+
+interface Props {
+  t: Guide;
+}
+const { t } = Astro.props;
+const { ui, cover, chapters: c } = t;
+
+const spriteUrl = async (src: ImageMetadata) => (await getImage({ src, width: 360, format: 'webp', quality: 90 })).src;
+const props = { tool: await spriteUrl(toolArt), shelf: await spriteUrl(shelfArt) };
+
+const stepIcons = [step1, step2, step3, step4, step5];
+const stepIds = ['propose', 'approve', 'build', 'verify', 'promote'] as const;
+const order = ['idea', 'map', 'promise', ...stepIds, 'exception', 'roles', 'proof', 'start'] as const;
+const contents = order.map((id, i) => ({ id, number: i + 1, text: c[id].toc }));
+const facts = modelFacts();
+const number = new Intl.NumberFormat(t.lang);
+
+const chapter = (id: (typeof order)[number]) => {
+  const step = (stepIds as readonly string[]).indexOf(id);
+  const { label, title, lead, rule, docs } = c[id];
+  const stepLabel = t.lang === 'ko' ? `${step + 1}${ui.step}` : `${ui.step} ${step + 1}`;
+  return {
+    id,
+    label: step < 0 ? label : `${stepLabel} · ${label}`,
+    title,
+    lead,
+    rule,
+    docs,
+    ruleLabel: ui.rule,
+    docsLabel: ui.docs,
+  };
+};
+const track = (current: number) => ({
+  labels: t.track,
+  icons: stepIcons,
+  targets: [...stepIds],
+  current,
+  name: ui.steps,
+});
+const paste = (source: { pasteTitle: string; paste: string }) => ({
+  title: source.pasteTitle,
+  text: source.paste,
+  copy: ui.copy,
+  copied: ui.copied,
+});
+---
+
+<div class="page">
+  <nav class="rail" aria-label={ui.contents}>
+    <ol>
+      {contents.map((item) => <li><a href={`#${item.id}`}><span>{item.number}</span>{item.text}</a></li>)}
+    </ol>
+  </nav>
+
+  <main id="guide" tabindex="-1">
+    <header class="cover" id="top">
+      <h1>{cover.titleTop} <em>{cover.titleAccent}</em></h1>
+      <p class="subtitle">{cover.subtitle}</p>
+      <p class="edition label"><span>{cover.edition}</span><span>{cover.status}</span></p>
+      <p class="intro" set:html={cover.intro} />
+      <figure class="hero">
+        <Scene sketch={scenes.twoCycles(c.map.figure)} alt={cover.heroAlt} />
+        <figcaption>{cover.heroCaption}</figcaption>
+      </figure>
+      <ul class="legend">
+        {(['person', 'agent'] as const).map((who) => <li><svg viewBox="0 0 40 40" aria-hidden="true" set:html={face(20, 20, 19, who)} />{cover.legend[who]}</li>)}
+        <li class="swatch tool">{cover.legend.tool}</li>
+        <li class="swatch trouble">{cover.legend.trouble}</li>
+      </ul>
+      <p class="caption">{cover.legendNote}</p>
+      <nav class="contents" id="contents" aria-label={ui.contents}>
+        <ol>
+          {contents.map((item) => <li><a href={`#${item.id}`}><span>{item.number}</span>{item.text}</a></li>)}
+        </ol>
+      </nav>
+    </header>
+
+    <Chapter {...chapter('idea')}>
+      <Panels
+        panels={[
+          { sketch: figures.reviewingLines(c.idea.compare.bad), alt: c.idea.compare.bad.alt },
+          { sketch: figures.reviewingBehavior(c.idea.compare.good, props), alt: c.idea.compare.good.alt },
+        ]}
+        caption={c.idea.compareCaption}
+      />
+      <h3>{c.idea.principlesTitle}</h3>
+      <ol class="numbered">{c.idea.principles.map((item) => <li set:html={item} />)}</ol>
+      <div class="columns">
+        <div>
+          <h3>{c.idea.filesTitle}</h3>
+          <ul>{c.idea.files.map((item) => <li set:html={item} />)}</ul>
+        </div>
+        <div>
+          <h3>{c.idea.isntTitle}</h3>
+          <ul>{c.idea.isnt.map((item) => <li set:html={item} />)}</ul>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('map')}>
+      <Figure wide={figures.mapWide(c.map.figure, props)} narrow={figures.mapNarrow(c.map.figure, props)} alt={c.map.figure.alt} caption={c.map.caption} />
+      <h3>{c.map.tableTitle}</h3>
+      <Table {...c.map.table} widths={['20%', '40%', '40%']} />
+      <h3>{c.map.wordsTitle}</h3>
+      <Table {...c.map.words} widths={['24%', '76%']} />
+    </Chapter>
+
+    <Chapter {...chapter('promise')}>
+      <Scene slot="art" sketch={scenes.agreement()} alt={c.promise.art} />
+      <CodeNotes title={c.promise.codeTitle} rows={c.promise.code} />
+      <h3>{c.promise.fitTitle}</h3>
+      <div class="columns">
+        <div>
+          <h4 class="yes">{c.promise.yesTitle}</h4>
+          <ul class="ticks">{c.promise.yes.map((item) => <li>{item}</li>)}</ul>
+        </div>
+        <div>
+          <h4 class="no">{c.promise.noTitle}</h4>
+          <ul class="crosses">{c.promise.no.map((item) => <li>{item}</li>)}</ul>
+        </div>
+      </div>
+      <h3>{c.promise.hashTitle}</h3>
+      <p set:html={c.promise.hash} />
+      <Paste {...paste(c.promise)} />
+    </Chapter>
+
+    <Chapter {...chapter('propose')}>
+      <Image slot="icon" src={step1} alt="" height={160} quality={90} />
+      <Track slot="track" {...track(0)} />
+      <Figure wide={figures.decisionWide(c.propose.figure)} narrow={figures.decisionNarrow(c.propose.figure)} alt={c.propose.figure.alt} caption={c.propose.caption} />
+      <h3>{c.propose.tableTitle}</h3>
+      <Table {...c.propose.table} widths={['46%', '14%', '40%']} />
+      <div class="columns">
+        <div>
+          <h3>{c.propose.insideTitle}</h3>
+          <ul class="boxes">{c.propose.inside.map((item) => <li>{item}</li>)}</ul>
+        </div>
+        <div>
+          <h3>{c.propose.afterTitle}</h3>
+          {c.propose.after.map((item) => <p>{item}</p>)}
+        </div>
+      </div>
+      <Paste {...paste(c.propose)} />
+    </Chapter>
+
+    <Chapter {...chapter('approve')}>
+      <Image slot="icon" src={step2} alt="" height={160} quality={90} />
+      <Track slot="track" {...track(1)} />
+      <Panels
+        panels={[
+          { sketch: figures.specChange(c.approve.figure, 'before'), alt: c.approve.figure.before.alt },
+          { sketch: figures.specChange(c.approve.figure, 'after'), alt: c.approve.figure.after.alt },
+        ]}
+        caption={c.approve.caption}
+      />
+      <h3>{c.approve.compareTitle}</h3>
+      <Panels
+        panels={[
+          { sketch: figures.oneRequest(c.approve.compare.bad), alt: c.approve.compare.bad.alt },
+          { sketch: figures.twoRequests(c.approve.compare.good), alt: c.approve.compare.good.alt },
+        ]}
+      />
+      <h3>{c.approve.touchTitle}</h3>
+      <Table {...c.approve.touch} widths={['32%', '26%', '42%']} />
+      <div class="columns">
+        <div>
+          <h3>{c.approve.exploreTitle}</h3>
+          <p>{c.approve.explore}</p>
+        </div>
+        <div>
+          <h3>{c.approve.parallelTitle}</h3>
+          <p>{c.approve.parallel}</p>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('build')}>
+      <Image slot="icon" src={step3} alt="" height={160} quality={90} />
+      <Track slot="track" {...track(2)} />
+      <Figure wide={figures.bridgeWide(c.build.figure)} narrow={figures.bridgeNarrow(c.build.figure)} alt={c.build.figure.alt} caption={c.build.caption} />
+      <h3>{c.build.tableTitle}</h3>
+      <Table {...c.build.table} widths={['50%', '50%']} />
+      <div class="columns">
+        <div>
+          <h3>{c.build.ticketTitle}</h3>
+          <p>{c.build.ticket}</p>
+        </div>
+        <div>
+          <h3>{c.build.testTitle}</h3>
+          <p>{c.build.test}</p>
+        </div>
+      </div>
+      <Paste {...paste(c.build)} />
+    </Chapter>
+
+    <Chapter {...chapter('verify')}>
+      <Image slot="icon" src={step4} alt="" height={160} quality={90} />
+      <Track slot="track" {...track(3)} />
+      <Figure wide={figures.verifyWide(c.verify.figure, props)} narrow={figures.verifyNarrow(c.verify.figure, props)} alt={c.verify.figure.alt} caption={c.verify.caption} />
+      <h3>{c.verify.orderTitle}</h3>
+      <ol class="numbered">{c.verify.order.map((item) => <li set:html={item} />)}</ol>
+      <div class="columns">
+        <div>
+          <h3>{c.verify.mustTitle}</h3>
+          <p>{c.verify.must}</p>
+        </div>
+        <div>
+          <h3>{c.verify.keepTitle}</h3>
+          <ul>{c.verify.keep.map((item) => <li>{item}</li>)}</ul>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('promote')}>
+      <Image slot="icon" src={step5} alt="" height={160} quality={90} />
+      <Track slot="track" {...track(4)} />
+      <h3>{c.promote.travelTitle}</h3>
+      <Travel travel={c.promote.travel} />
+      <p class="caption">{c.promote.caption}</p>
+      <div class="columns">
+        <div>
+          <h3>{c.promote.checkTitle}</h3>
+          <ul class="boxes">{c.promote.check.map((item) => <li>{item}</li>)}</ul>
+        </div>
+        <div>
+          <h3>{c.promote.retireTitle}</h3>
+          <p>{c.promote.retire}</p>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('exception')}>
+      <Scene slot="art" sketch={scenes.patched()} alt={c.exception.art} />
+      <CodeNotes title={c.exception.codeTitle} rows={c.exception.code} />
+      <h3>{c.exception.outcomesTitle}</h3>
+      <ul class="cards">
+        {
+          c.exception.outcomes.map((item, i) => (
+            <li class:list={['framed', item.tone]}>
+              <Frame tone={item.tone === 'good' ? 'good' : 'fail'} seed={20 + i * 7} />
+              <b>{item.head}</b>
+              <span>{item.body}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="columns">
+        <div>
+          <h3>{c.exception.endTitle}</h3>
+          <ul>{c.exception.end.map((item) => <li set:html={item} />)}</ul>
+        </div>
+        <div>
+          <h3>{c.exception.blockTitle}</h3>
+          <p>{c.exception.block}</p>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('roles')}>
+      <ul class="cast">
+        {
+          (['person', 'agent'] as const).map((who) => (
+            <li>
+              <svg viewBox="0 0 100 100" aria-hidden="true" set:html={face(50, 50, 49, who, who === 'person' ? [0.14, 0.02, 4] : undefined)} />
+              <b>{c.roles.cast[who].name}</b>
+              <span>{c.roles.cast[who].does}</span>
+            </li>
+          ))
+        }
+        <li>
+          <Image src={toolArt} alt="" height={360} quality={90} />
+          <b>{c.roles.cast.tool.name}</b>
+          <span>{c.roles.cast.tool.does}</span>
+        </li>
+      </ul>
+      <Table {...c.roles.table} widths={['20%', '44%', '36%']} />
+      <div class="columns">
+        <div>
+          <h3>{c.roles.blindTitle}</h3>
+          <p>{c.roles.blindLead}</p>
+          <ul>{c.roles.blind.map((item) => <li>{item}</li>)}</ul>
+        </div>
+        <div>
+          <h3>{c.roles.moreTitle}</h3>
+          <p>{c.roles.moreLead}</p>
+          <ul>{c.roles.more.map((item) => <li>{item}</li>)}</ul>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('proof')}>
+      <Scene slot="art" sketch={scenes.pulledRule()} alt={c.proof.art} />
+      <ul class="cards stats">
+        {
+          ([[facts.states, c.proof.stats.states], [facts.rules, c.proof.stats.rules], [facts.found, c.proof.stats.found]] as const).map(([value, text], i) => (
+            <li class="framed">
+              <Frame tone="navy" seed={60 + i * 7} />
+              <b>{number.format(value)}{c.proof.stats.unit}</b>
+              <span>{text}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="columns">
+        <div>
+          <h3>{c.proof.outTitle}</h3>
+          <p>{c.proof.out}</p>
+        </div>
+        <div>
+          <h3>{c.proof.limitsTitle}</h3>
+          <ul>{c.proof.limits.map((item) => <li>{item}</li>)}</ul>
+        </div>
+      </div>
+      <div class="columns">
+        <div>
+          <h3>{c.proof.kinTitle}</h3>
+          <ul>{c.proof.kin.map((item) => <li set:html={item} />)}</ul>
+        </div>
+        <div>
+          <h3>{c.proof.otherTitle}</h3>
+          <ul>{c.proof.other.map((item) => <li set:html={item} />)}</ul>
+        </div>
+      </div>
+    </Chapter>
+
+    <Chapter {...chapter('start')}>
+      <Scene slot="art" sketch={scenes.firstContract()} alt={c.start.art} />
+      <Table {...c.start.table} numbered widths={['7%', '57%', '36%']} />
+      <div class="columns">
+        <div>
+          <h3>{c.start.treeTitle}</h3>
+          <dl class="tree">
+            {c.start.tree.map(([path = '', note]) => (
+              <div>
+                <dt style={`--depth:${path.length - path.trimStart().length}`}><code>{path.trimStart()}</code></dt>
+                <dd>{note}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div>
+          <h3>{c.start.decideTitle}</h3>
+          <ul class="boxes">{c.start.decide.map((item) => <li>{item}</li>)}</ul>
+        </div>
+      </div>
+      <h3>{c.start.toolTitle}</h3>
+      <p>{c.start.tool}</p>
+      <Paste {...paste(c.start)} />
+    </Chapter>
+
+    <footer class="end">
+      <h2>{t.next.title}</h2>
+      <ul class="next">
+        {t.next.items.map(([file, name, about]) => <li><a href={docUrl(file!)}>{name}</a><span>{about}</span></li>)}
+      </ul>
+      <p class="note">{t.next.note}</p>
+      <p class="end-links">
+        <a href={repoUrl}>{t.next.source}</a>
+        {t.next.original && <a href={koreanOriginalUrl}>{t.next.original}</a>}
+        <a href="#top">{ui.top}</a>
+      </p>
+    </footer>
+  </main>
+</div>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.copy')) {
+    const label = button.querySelector('span')!;
+    const idle = label.textContent;
+    let timer = 0;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const text = button.closest('.paste')!.querySelector('pre')!;
+      try {
+        await navigator.clipboard.writeText(text.textContent ?? '');
+      } catch {
+        // Without clipboard access the text is selected, ready for a manual copy.
+        getSelection()?.selectAllChildren(text);
+        return;
+      }
+      label.textContent = button.dataset.copied ?? '';
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (label.textContent = idle), 2000);
+    });
+  }
+
+  const links = new Map([...document.querySelectorAll<HTMLAnchorElement>('.rail a')].map((a) => [a.hash.slice(1), a]));
+  const sections = [...document.querySelectorAll<HTMLElement>('.chapter')];
+  let active: HTMLAnchorElement | undefined;
+  const mark = () => {
+    const line = innerHeight * 0.3;
+    const section = sections.findLast((s) => s.getBoundingClientRect().top <= line);
+    const link = section && links.get(section.id);
+    if (link === active) return;
+    active?.removeAttribute('aria-current');
+    link?.setAttribute('aria-current', 'true');
+    active = link;
+  };
+  let queued = false;
+  addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      mark();
+    });
+  }, { passive: true });
+  mark();
+</script>

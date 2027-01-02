@@ -1,0 +1,17 @@
+---
+import type { Sketch } from '../diagrams/sketch';
+
+interface Props {
+  wide: Sketch;
+  narrow: Sketch;
+  alt: string;
+  caption?: string;
+}
+const { wide, narrow, alt, caption } = Astro.props;
+---
+
+<figure class="figure">
+  <svg class="sketch only-wide" viewBox={`0 0 ${wide.width} ${wide.height}`} role="img" aria-label={alt} set:html={wide.body} />
+  <svg class="sketch only-narrow" viewBox={`0 0 ${narrow.width} ${narrow.height}`} role="img" aria-label={alt} set:html={narrow.body} />
+  {caption && <figcaption set:html={caption} />}
+</figure>
